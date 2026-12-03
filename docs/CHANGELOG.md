@@ -6,6 +6,14 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.4.0 (2026-12-03)
+Desktop 2.4.0 has the same change and comes with the next desktop build (it includes 2.3.0).
+- **Your own font.** Settings → Look → Font → Your Own Font. On the phone, paste a link to a
+  .ttf or .otf file; Rakki keeps a copy, so it works offline. One file is one weight, so bold
+  text uses it too, and Spicy lyrics keep Inter with it.
+- **Desktop: your own font.** Settings → Look → Your Own Font takes a .ttf, .otf, .woff or .woff2
+  file, kept in Rakki's data folder (own-font.json).
+
 ## 2.3.0 (2026-12-03)
 Desktop 2.3.0 has the same changes and comes with the next desktop build. The Daily Mix changes
 need the Rakki plugin 0.6 on your server.
