@@ -41,10 +41,10 @@ What's stored where on the server:
   side has one fills in the other at sign-in, and a key changed in the app's Settings is sent
   to the server after Last.fm accepts it (src/lib/companion.ts).
 - **Last.fm answers** (popularity, similar artists, tags): a cache file in the plugin's data
-  folder (`/config/data/plugins/Rakki/lastfm-cache.json`), fresh for 30 days and kept a year.
+  folder (`/config/data/plugins/Rakki/lastfm-cache.json`), kept 30 days.
   Since 2026-12-01 Last.fm only answers keys whose owner has Last.fm Pro (HTTP 403, error 33).
   When it refuses, or there's no key, the plugin (0.5.1) builds the night's mixes from the saved
-  answers, however old, and the songs' genres and plays, and asks Last.fm again 6 hours later.
+  answers, however old (none are dropped while nothing new is saved), and the songs' genres and plays, and asks Last.fm again 6 hours later.
   Before 0.5.1 that 403 stopped the whole nightly run, so the mixes (and their covers) stayed
   as they were.
 - **The mixes themselves:** ordinary Jellyfin playlists (`[Rakki] Daily Mix 1` to `6`), stored
@@ -151,7 +151,7 @@ it's finalised.
 ## The code (server/src)
 
 - `LastFm/LastFmClient.cs`: tags, listeners, similar artists, top tracks; one request at a
-  time (~4/s); every answer kept 30 days in `lastfm-cache.json` (a year as a fallback for when
+  time (~4/s); every answer kept 30 days in `lastfm-cache.json` (older ones still used while
   Last.fm refuses the key).
 - `DailyMix/Library.cs`: songs (under 60 s left out, duplicates folded), artists, "plays
   lately" (Jellyfin keeps a play count and the last date, so recency weights the count).
