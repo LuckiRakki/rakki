@@ -6,6 +6,7 @@
 //   lyrics-offsets.json    each song's lyric timing, in milliseconds
 //   lyrics-drafts/<id>.json  a song's unsaved tap-to-sync lyrics
 //   queue.json             what was playing, to pick up where you left off
+//   own-font.json          your own font file (Settings → Look → Font), as text
 //   cache/...              things Rakki can fetch again (search index, playlists, Last.fm, pages)
 //
 // The sign-in token is never in a file: it goes to Windows' Credential Manager (data.rs), and
@@ -45,6 +46,8 @@ function placeOf(key: string): Place {
     else if (k.startsWith('searchIndex.')) place = { file: 'cache/search-index.json', delay: 1500 };
     else if (k.startsWith('playlistCache.')) place = { file: 'cache/playlists.json', delay: 1500 };
     else if (k.startsWith('lastfm.')) place = { file: 'cache/lastfm.json', delay: 1500 };
+    // Your own font (Settings → Look → Font): the file itself, so it gets a file of its own.
+    else if (k === 'ownFont') place = { file: 'own-font.json', delay: 300 };
     else place = { file: 'settings.json', pretty: true, delay: 0 };
     places.set(key, place);
   }

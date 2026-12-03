@@ -251,6 +251,8 @@
 .font-check { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
 .font-own { display: flex; align-items: center; gap: 8px; }
 .font-own .field { width: 220px; height: var(--control-sm); }
+.font-own .iconbtn { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text-3); }
+.font-own .iconbtn:hover { color: var(--text); background: var(--surface-3); }
 .row-form { display: flex; gap: 10px; }
 .row-form .field { flex: 1; height: var(--control); }
 .theme-row .iconbtn { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text-3); }

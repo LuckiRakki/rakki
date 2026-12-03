@@ -25,6 +25,9 @@ export interface FontInfo {
   css: string;
 }
 
+/** The phone's font setting: one of the list, or your own font file ('own', appearance/ownFont.ts). */
+export type AppFont = FontKey | 'own';
+
 export const DEFAULT_FONT: FontKey = 'figtree';
 
 export const FONT_LIST: readonly FontInfo[] = [

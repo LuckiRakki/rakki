@@ -7,6 +7,7 @@ import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, u
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fontInfo } from '@/appearance/fontList';
+import { useOwnFont } from '@/appearance/ownFont';
 import { PRESETS, presetValues, sectionDefaults, SWATCHES, type SectionId } from '@/appearance/presets';
 import {
   currentAppearance,
@@ -44,6 +45,7 @@ export default function CustomizeScreen() {
   const insets = useSafeAreaInsets();
   const a = t.appearance;
   const custom = useAppearance((s) => s.accent);
+  const ownName = useOwnFont((s) => s.font?.name);
   const [hex, setHex] = useState(custom);
   const themeName = usePhoneThemes((s) => findTheme(s.active, s.imported)?.meta.name ?? 'Rakki');
 
@@ -199,7 +201,7 @@ export default function CustomizeScreen() {
             style={({ pressed }) => [styles.fontRow, pressed && { opacity: 0.7 }]}>
             <View style={{ flex: 1 }}>
               <T variant="bodyStrong">Font</T>
-              <T variant="caption">{fontInfo(a.font).label}</T>
+              <T variant="caption">{a.font === 'own' ? (ownName ?? 'Your Own Font') : fontInfo(a.font).label}</T>
             </View>
             <Ionicons name="chevron-forward" size={20} color={t.colors.textMuted} />
           </Pressable>

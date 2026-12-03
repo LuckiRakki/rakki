@@ -2,15 +2,17 @@ import { Ionicons } from '@/ui/Icon';
 import * as Font from 'expo-font';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FONT_LIST, fontFiles, FONTS, loadFont, type FontKey } from '@/appearance/fonts';
+import { addOwnFont, OwnFontError, ownFontSupported, removeOwnFont, useOwnFont } from '@/appearance/ownFont';
 import { useAppearance } from '@/appearance/store';
 import { tick } from '@/lib/haptics';
 import { showToast } from '@/ui/overlays';
 import { T } from '@/ui/T';
+import { closeKeyboardOnScroll, useSwipeClosesKeyboard } from '@/ui/keyboard';
 import { makeStyles, useTheme } from '@/ui/theme';
 
 /** Only what the tiles show: each font's bold (its "Aa" and name) and regular (its note). */
@@ -29,6 +31,10 @@ export default function FontsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const font = useAppearance((s) => s.font);
+  const own = useOwnFont((s) => s.font);
+  const [link, setLink] = useState('');
+  const [adding, setAdding] = useState(false);
+  const swipeKb = useSwipeClosesKeyboard();
   const [previews, setPreviews] = useState(() => Object.keys(PREVIEW_FACES).every((f) => Font.isLoaded(f)));
 
   useEffect(() => {
@@ -52,10 +58,38 @@ export default function FontsScreen() {
     );
   };
 
+  const pickOwn = () => {
+    tick();
+    loadFont('own').then(
+      () => useAppearance.getState().set('font', 'own'),
+      () => showToast("Couldn't load your font."),
+    );
+  };
+
+  const add = async () => {
+    if (!link.trim() || adding) return;
+    setAdding(true);
+    try {
+      const added = await addOwnFont(link);
+      setLink('');
+      useAppearance.getState().set('font', 'own');
+      showToast(`Using ${added.name}`);
+    } catch (e) {
+      showToast(e instanceof OwnFontError ? e.message : "Couldn't add that font.");
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const remove = () => {
+    if (useAppearance.getState().font === 'own') useAppearance.getState().set('font', 'figtree');
+    removeOwnFont();
+  };
+
   const tileWidth = (width - t.space.lg * 2 - t.space.sm) / 2;
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.colors.page }}>
+    <View {...swipeKb} style={{ flex: 1, backgroundColor: t.colors.page }}>
       <View style={styles.header}>
         <Pressable hitSlop={12} onPress={() => router.back()} accessibilityLabel="Close">
           <Ionicons name="chevron-down" size={28} color={t.colors.text} />
@@ -63,7 +97,7 @@ export default function FontsScreen() {
         <T style={{ fontFamily: t.fonts.bold, fontSize: t.size(16) }}>Font</T>
         <View style={{ width: 28 }} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: t.space.lg, paddingBottom: insets.bottom + t.space.xxl }}>
+      <ScrollView {...closeKeyboardOnScroll} contentContainerStyle={{ padding: t.space.lg, paddingBottom: insets.bottom + t.space.xxl }}>
         {/* How the app reads in the font you use: a page title, then a song. */}
         <View style={styles.sample}>
           <T style={{ fontFamily: t.fonts.display, fontSize: t.size(28), color: t.colors.text }} numberOfLines={1}>
@@ -115,8 +149,67 @@ export default function FontsScreen() {
             );
           })}
         </View>
+        {ownFontSupported ? (
+          <>
+            <T variant="label" style={{ marginTop: t.space.xl, marginBottom: t.space.sm }}>
+              Your Own Font
+            </T>
+            {own ? (
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: font === 'own' }}
+                accessibilityLabel={own.name}
+                onPress={pickOwn}
+                style={({ pressed }) => [styles.ownRow, { borderColor: font === 'own' ? t.colors.accent : 'transparent' }, pressed && { opacity: 0.7 }]}>
+                <T style={{ fontFamily: own.family, fontSize: 30, lineHeight: 38, color: t.colors.text, marginRight: t.space.md }}>Aa</T>
+                <View style={{ flex: 1 }}>
+                  <T style={{ fontFamily: own.family, fontSize: t.size(15), color: t.colors.text }} numberOfLines={1}>
+                    {own.name}
+                  </T>
+                  <T variant="caption" style={{ fontSize: t.size(12) }} numberOfLines={1}>
+                    {font === 'own' ? 'In use' : 'Tap to use it'}
+                  </T>
+                </View>
+                <Pressable hitSlop={10} accessibilityLabel={`Remove ${own.name}`} onPress={remove} style={{ marginLeft: t.space.md }}>
+                  <Ionicons name="trash-outline" size={20} color={t.colors.textMuted} />
+                </Pressable>
+              </Pressable>
+            ) : null}
+            <View style={[styles.addCard, own ? { marginTop: t.space.sm } : null]}>
+              <T variant="caption" style={{ fontSize: t.size(12) }}>
+                Paste a link to a .ttf or .otf file. Rakki keeps a copy, so it works offline. {own ? 'Adding another replaces this one. ' : ''}A font file is
+                one weight, so bold text uses it too.
+              </T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.sm, marginTop: t.space.md }}>
+                <TextInput
+                  value={link}
+                  onChangeText={setLink}
+                  onSubmitEditing={() => void add()}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  keyboardType="url"
+                  keyboardAppearance="dark"
+                  returnKeyType="done"
+                  placeholder="https://…/MyFont.ttf"
+                  placeholderTextColor={t.colors.textMuted}
+                  style={styles.input}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!link.trim() || adding}
+                  onPress={() => void add()}
+                  style={({ pressed }) => [styles.add, (!link.trim() || adding) && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}>
+                  <T variant="bodyStrong" color="#000">
+                    {adding ? 'Adding' : 'Add'}
+                  </T>
+                </Pressable>
+              </View>
+            </View>
+          </>
+        ) : null}
         <T variant="caption" style={{ marginTop: t.space.md, fontSize: t.size(12) }}>
-          The desktop has the same fonts. Spicy lyrics keep Inter unless Look → Lyrics Style → Font is Same as app.
+          The desktop has the same fonts. Spicy lyrics keep Inter unless Look → Lyrics Style → Font is Same as app (your own font keeps Inter there too).
         </T>
       </ScrollView>
     </View>
@@ -143,4 +236,24 @@ const useStyles = makeStyles((t) => ({
     backgroundColor: t.colors.surface,
   },
   check: { position: 'absolute', top: t.space.sm, right: t.space.sm },
+  ownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: t.space.md,
+    borderRadius: t.radius.card,
+    borderWidth: 2,
+    backgroundColor: t.colors.surface,
+  },
+  addCard: { backgroundColor: t.colors.surface, borderRadius: t.radius.card, padding: t.space.lg },
+  input: {
+    flex: 1,
+    height: 40,
+    paddingHorizontal: t.space.md,
+    borderRadius: t.radius.card,
+    backgroundColor: t.colors.surface3,
+    color: t.colors.text,
+    fontFamily: t.fonts.regular,
+    fontSize: t.size(14),
+  },
+  add: { height: 36, paddingHorizontal: t.space.lg, borderRadius: t.radius.pill, backgroundColor: t.colors.accent, alignItems: 'center', justifyContent: 'center' },
 }));

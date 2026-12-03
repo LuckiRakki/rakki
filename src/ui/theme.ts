@@ -6,7 +6,7 @@
 import { createContext, useContext } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { FONTS } from '@/appearance/fonts';
+import { facesOf } from '@/appearance/fonts';
 import { APPEARANCE_DEFAULTS, type Appearance } from '@/appearance/store';
 import type { ThemeColors } from '@/appearance/themes';
 import { mix, withAlpha } from '@/lib/color';
@@ -38,7 +38,7 @@ export function buildTheme(a: Appearance, env: { systemReduceMotion?: boolean; t
   const bg = a.background === 'tinted' && !file.bg ? mix(base, a.accent, 0.07) : base;
   const steps = STEPS[a.background === 'oled' ? 'oled' : 'dark'];
   const surface = (i: number) => mix(bg, '#ffffff', (steps[i] * a.surfaceContrast) / 255);
-  const faces = FONTS[a.font]?.faces ?? FONTS.figtree.faces;
+  const faces = facesOf(a.font);
   const heavy = a.titleWeight === 'heavy';
   const backdrop = file.backdrop ?? 'none';
   return {

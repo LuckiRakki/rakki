@@ -6,7 +6,8 @@ import { FONT_LIST } from '@/appearance/fontList';
 import { useLook } from '~/settings/look';
 import { Row } from '~/settings/rows';
 import { cssName, fontStack } from '~/ui/applyLook';
-import { Check } from '~/ui/icons';
+import { addOwnFont, OwnFontError, removeOwnFont, useOwnFont } from '~/settings/ownFont';
+import { Check, Trash2 } from '~/ui/icons';
 import { toast } from '~/ui/overlays';
 
 const TILES = [
@@ -31,6 +32,28 @@ export function FontPicker() {
   const app = useLook((s) => s.app);
   const setApp = useLook((s) => s.setApp);
   const [name, setName] = useState(app.installedFont);
+  const own = useOwnFont((s) => s.font);
+  const chooseOwn = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.ttf,.otf,.woff,.woff2';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      addOwnFont(file).then(
+        (f) => {
+          setApp({ font: 'own' });
+          toast(`Using ${f.name}`);
+        },
+        (e: unknown) => toast(e instanceof OwnFontError ? e.message : "Couldn't add that font."),
+      );
+    };
+    input.click();
+  };
+  const forgetOwn = () => {
+    if (useLook.getState().app.font === 'own') setApp({ font: 'figtree' });
+    removeOwnFont();
+  };
   // The tiles' fonts load the first time they're drawn; they show once they're in, so no tile
   // flashes the wrong font. They're part of the app, so this is quick.
   const [ready, setReady] = useState(false);
@@ -86,6 +109,35 @@ export function FontPicker() {
           })}
         </div>
       </div>
+      <Row
+        label="Your Own Font"
+        detail={
+          own
+            ? `${own.name}. Choosing another file replaces it.`
+            : 'A .ttf, .otf, .woff or .woff2 file. Rakki keeps a copy, so it stays after updates.'
+        }>
+        <div className="font-own">
+          {own ? (
+            <>
+              <button className="iconbtn" aria-label={`Remove ${own.name}`} title="Remove" onClick={forgetOwn}>
+                <Trash2 size={17} />
+              </button>
+              <button type="button" className={`secondary small${app.font === 'own' ? ' on' : ''}`} disabled={app.font === 'own'} onClick={() => setApp({ font: 'own' })}>
+                {app.font === 'own' ? (
+                  <>
+                    <Check size={15} /> In Use
+                  </>
+                ) : (
+                  'Use'
+                )}
+              </button>
+            </>
+          ) : null}
+          <button type="button" className="secondary small" onClick={chooseOwn}>
+            {own ? 'Choose Another' : 'Choose a File'}
+          </button>
+        </div>
+      </Row>
       <Row label="Installed Font" detail="Any font on this computer, by its name. Figtree fills in what it doesn't have.">
         <form
           className="font-own"

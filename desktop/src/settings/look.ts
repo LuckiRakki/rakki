@@ -65,7 +65,7 @@ export interface AppLook {
   /** 0.8-1.5: everything bigger or smaller, like the browser's zoom. */
   size: number;
   /** One of the fonts both apps have (@/appearance/fontList), this computer's own, or one installed on it. */
-  font: FontKey | 'system' | 'installed';
+  font: FontKey | 'system' | 'installed' | 'own';
   /** The installed font's name, for 'installed'. */
   installedFont: string;
   corners: 'rounded' | 'soft' | 'square';
@@ -95,7 +95,7 @@ const KEY = 'rakki.look';
 
 /** A font this version doesn't know (saved by a newer one) goes back to the default. */
 function appLook(app: AppLook): AppLook {
-  const known = isFontKey(app.font) || app.font === 'system' || (app.font === 'installed' && !!app.installedFont.trim());
+  const known = isFontKey(app.font) || app.font === 'system' || app.font === 'own' || (app.font === 'installed' && !!app.installedFont.trim());
   return known ? app : { ...app, font: DEFAULT_FONT };
 }
 

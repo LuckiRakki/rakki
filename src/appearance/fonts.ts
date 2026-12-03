@@ -65,9 +65,10 @@ import { SpaceGrotesk_500Medium } from '@expo-google-fonts/space-grotesk/500Medi
 import { SpaceGrotesk_600SemiBold } from '@expo-google-fonts/space-grotesk/600SemiBold';
 import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 
-import { DEFAULT_FONT, FONT_LIST, type FontKey } from '@/appearance/fontList';
+import { DEFAULT_FONT, FONT_LIST, type AppFont, type FontKey } from '@/appearance/fontList';
+import { ownFontSource, useOwnFont } from '@/appearance/ownFont';
 
-export { DEFAULT_FONT, FONT_LIST, isFontKey, type FontKey } from '@/appearance/fontList';
+export { DEFAULT_FONT, FONT_LIST, isFontKey, type AppFont, type FontKey } from '@/appearance/fontList';
 
 export interface FontFaces {
   regular: string;
@@ -250,8 +251,22 @@ function markReady(key: FontKey) {
 
 const loading = new Map<FontKey, Promise<void>>();
 
+/** The faces a font setting draws with: your own font is one file, so every weight uses it. */
+export function facesOf(font: AppFont): FontFaces {
+  if (font !== 'own') return FACES[font] ?? FACES[DEFAULT_FONT];
+  const own = useOwnFont.getState().font;
+  if (!own) return FACES[DEFAULT_FONT];
+  return { regular: own.family, medium: own.family, semibold: own.family, bold: own.family, black: own.family };
+}
+
 /** Loads a font's five weights (from the app itself, so it's quick). Safe to call again. */
-export function loadFont(key: FontKey): Promise<void> {
+export function loadFont(font: AppFont): Promise<void> {
+  if (font === 'own') {
+    const source = ownFontSource();
+    if (!source) return Promise.reject(new Error('No font of your own'));
+    return Font.loadAsync(source).then(() => useLoadedFonts.setState((s) => ({ ready: [...s.ready] })));
+  }
+  const key = font;
   let p = loading.get(key);
   if (!p) {
     p = Font.loadAsync(fontFiles(key)).then(
@@ -267,11 +282,16 @@ export function loadFont(key: FontKey): Promise<void> {
 }
 
 /** At launch: the font you use and Figtree (the default, and what shows if yours can't load). */
-export function launchFonts(key: FontKey): Record<string, number> {
-  return { ...fontFiles(DEFAULT_FONT), ...fontFiles(key) };
+export function launchFonts(font: AppFont): Record<string, number | { uri: string }> {
+  if (font === 'own') return { ...fontFiles(DEFAULT_FONT), ...ownFontSource() };
+  return { ...fontFiles(DEFAULT_FONT), ...fontFiles(font) };
 }
 
-/** Whether all five weights are in (loaded at launch, or by loadFont). */
-export function isFontReady(key: FontKey): boolean {
-  return Object.values(FACES[key]).every((face) => Font.isLoaded(face));
+/** Whether all its weights are in (loaded at launch, or by loadFont). */
+export function isFontReady(font: AppFont): boolean {
+  if (font === 'own') {
+    const own = useOwnFont.getState().font;
+    return !!own && Font.isLoaded(own.family);
+  }
+  return Object.values(FACES[font]).every((face) => Font.isLoaded(face));
 }
