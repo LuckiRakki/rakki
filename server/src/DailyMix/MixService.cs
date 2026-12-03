@@ -123,7 +123,9 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         public async Task<MixPreview> BuildAsync(Guid user, DateOnly date, CancellationToken ct)
         {
             var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Plugin not initialised.");
-            if (!LastFmClient.HasKey) throw new InvalidOperationException("Add your Last.fm API key in Dashboard → Plugins → Rakki first.");
+            // No Last.fm key (or one Last.fm refuses without Pro): saved Last.fm answers and the
+            // songs' genres and plays make the mixes (LastFmClient).
+            if (!LastFmClient.HasKey) _logger.LogInformation("Rakki: no Last.fm key; Daily Mixes go by saved Last.fm answers, genres and plays");
             var clock = Stopwatch.StartNew();
             var requestsBefore = _lastFm.Requests;
             var now = DateTime.UtcNow;

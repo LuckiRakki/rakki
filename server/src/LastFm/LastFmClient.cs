@@ -3,6 +3,11 @@
 // doesn't know this artist") is kept 30 days in <plugin data>/lastfm-cache.json, so after the
 // first build a night costs only a handful of requests. Requests go one at a time, about four a
 // second, well inside Last.fm's limits.
+//
+// Since 2026-12-01 Last.fm only answers keys whose owner has Last.fm Pro (HTTP 403, error 33).
+// When Last.fm refuses (or there's no key) nothing throws: an answer comes from the cache however
+// old it is (answers are kept a year for this), else it's empty, and the mixes go by your genres
+// and plays. Last.fm is asked again 6 hours later, so a key that gets Pro works again by itself.
 
 using System;
 using System.Collections.Generic;
@@ -40,7 +45,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
     {
         public LastFmException(string message, int code = 0) : base(message) => Code = code;
 
-        /// <summary>Last.fm's error code (6 = not found, 10 = bad key, 29 = too many requests).</summary>
+        /// <summary>Last.fm's error code (6 = not found, 10 = bad key, 29 = too many requests, 33 = the key's owner needs Pro).</summary>
         public int Code { get; }
     }
 
@@ -48,6 +53,9 @@ namespace Jellyfin.Plugin.Rakki.LastFm
     {
         private const string Api = "https://ws.audioscrobbler.com/2.0/";
         private static readonly TimeSpan Keep = TimeSpan.FromDays(30);
+        /// <summary>How long old answers stay on disk, for when Last.fm refuses the key.</summary>
+        private static readonly TimeSpan KeepStale = TimeSpan.FromDays(365);
+        private static readonly TimeSpan RefusedFor = TimeSpan.FromHours(6);
         private static readonly TimeSpan Gap  = TimeSpan.FromMilliseconds(250);
 
         private sealed class Kept
@@ -63,6 +71,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
         private Dictionary<string, Kept>? _cache;
         private int _unsaved;
         private DateTime _last = DateTime.MinValue;
+        private DateTime _refusedUntil = DateTime.MinValue;
 
         public LastFmClient(IHttpClientFactory http, ILogger<LastFmClient> logger)
         {
@@ -80,6 +89,12 @@ namespace Jellyfin.Plugin.Rakki.LastFm
         private static string ApiKey => Plugin.Instance?.Configuration.LastFmApiKey.Trim() ?? string.Empty;
 
         public static bool HasKey => ApiKey.Length > 0;
+
+        /// <summary>Last.fm refused the key lately (it needs Pro): answers come from the cache only.</summary>
+        public bool Refused => DateTime.UtcNow < _refusedUntil;
+
+        /// <summary>Errors that mean "this key gets nothing from Last.fm right now".</summary>
+        private static bool IsRefusal(LastFmException e) => e.Code == 33;
 
         /// <summary>Whether an answer is already kept (no request needed).</summary>
         public bool IsKept(string method, string artist) => TryKept(KeyOf(method, artist), out _);
@@ -122,7 +137,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
             lock (_lock)
             {
                 if (_cache == null || _unsaved == 0) return;
-                var cutoff = DateTime.UtcNow - Keep;
+                var cutoff = DateTime.UtcNow - KeepStale;
                 var keep = _cache.Where(kv => kv.Value.At > cutoff).ToDictionary(kv => kv.Key, kv => kv.Value);
                 var tmp = CachePath + ".tmp";
                 File.WriteAllText(tmp, JsonSerializer.Serialize(keep));
@@ -148,6 +163,17 @@ namespace Jellyfin.Plugin.Rakki.LastFm
             return false;
         }
 
+        /// <summary>A kept answer however old it is, else an empty one (nothing is stored).</summary>
+        private JsonElement Stale(string key)
+        {
+            lock (_lock)
+            {
+                Load();
+                if (_cache!.TryGetValue(key, out var k)) return k.Value;
+            }
+            return JsonDocument.Parse("{}").RootElement.Clone();
+        }
+
         private void Load()
         {
             if (_cache != null) return;
@@ -168,6 +194,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
         {
             var key = KeyOf(method, artist);
             if (TryKept(key, out var kept)) return read(kept);
+            if (!HasKey || Refused) return read(Stale(key));
 
             JsonElement answer;
             try
@@ -178,6 +205,34 @@ namespace Jellyfin.Plugin.Rakki.LastFm
             {
                 // Not found: kept too, as an empty answer, so it isn't asked again for 30 days.
                 answer = JsonDocument.Parse("{}").RootElement.Clone();
+            }
+            catch (LastFmException e) when (IsRefusal(e))
+            {
+                if (!Refused)
+                {
+                    _logger.LogWarning("Rakki: Last.fm refused the key ({Message}); using saved Last.fm answers and your genres until it's tried again in {Hours} hours",
+                        e.Message, RefusedFor.TotalHours);
+                }
+                _refusedUntil = DateTime.UtcNow + RefusedFor;
+                return read(Stale(key));
+            }
+            catch (HttpRequestException e)
+            {
+                // Last.fm down or blocking us: one artist's answer is missing, not the whole night.
+                // A 401/403 with no Last.fm error in it counts as a refusal (asked again later).
+                if (e.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
+                {
+                    if (!Refused) _logger.LogWarning("Rakki: Last.fm answered {Status}; using saved Last.fm answers and your genres for now", (int)e.StatusCode);
+                    _refusedUntil = DateTime.UtcNow + RefusedFor;
+                }
+                else
+                {
+                    // Down or unreachable (each request was already tried 3 times): saved answers
+                    // for half an hour, instead of three slow tries for every artist.
+                    if (!Refused) _logger.LogWarning(e, "Rakki: Last.fm didn't answer; using saved Last.fm answers and your genres for 30 minutes");
+                    _refusedUntil = DateTime.UtcNow + TimeSpan.FromMinutes(30);
+                }
+                return read(Stale(key));
             }
 
             lock (_lock)
@@ -209,12 +264,14 @@ namespace Jellyfin.Plugin.Rakki.LastFm
                     using var client = _http.CreateClient();
                     client.Timeout = TimeSpan.FromSeconds(15);
                     string body;
+                    System.Net.HttpStatusCode status;
                     try
                     {
-                        body = await client.GetStringAsync(url, ct).ConfigureAwait(false);
+                        using var response = await client.GetAsync(url, ct).ConfigureAwait(false);
+                        status = response.StatusCode;
+                        body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                     }
-                    catch (HttpRequestException e) when (attempt < 2 && e.StatusCode is null or >= System.Net.HttpStatusCode.InternalServerError
-                                                                     or System.Net.HttpStatusCode.TooManyRequests)
+                    catch (HttpRequestException) when (attempt < 2)
                     {
                         await Task.Delay(TimeSpan.FromSeconds(5 * (attempt + 1)), ct).ConfigureAwait(false);
                         continue;
@@ -224,7 +281,23 @@ namespace Jellyfin.Plugin.Rakki.LastFm
                         continue;
                     }
 
-                    using var doc = JsonDocument.Parse(body);
+                    // Last.fm sends its errors as JSON with an HTTP error status (403 for a bad
+                    // key or one that needs Pro), so read the body before giving up on the status.
+                    JsonDocument parsed;
+                    try
+                    {
+                        parsed = JsonDocument.Parse(body);
+                    }
+                    catch (JsonException)
+                    {
+                        if ((status >= System.Net.HttpStatusCode.InternalServerError || status == System.Net.HttpStatusCode.TooManyRequests) && attempt < 2)
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(5 * (attempt + 1)), ct).ConfigureAwait(false);
+                            continue;
+                        }
+                        throw new HttpRequestException($"Last.fm answered {(int)status} without JSON.", null, status);
+                    }
+                    using var doc = parsed;
                     var root = doc.RootElement;
                     if (root.TryGetProperty("error", out var err))
                     {
@@ -234,7 +307,15 @@ namespace Jellyfin.Plugin.Rakki.LastFm
                             await Task.Delay(TimeSpan.FromSeconds(10 * (attempt + 1)), ct).ConfigureAwait(false);
                             continue;
                         }
+                        if (code == 33)
+                        {
+                            throw new LastFmException("Last.fm only answers keys whose owner has Last.fm Pro (since December 1, 2026).", code);
+                        }
                         throw new LastFmException(Str(root, "message") is { Length: > 0 } m ? m : $"Last.fm error {code}", code);
+                    }
+                    if ((int)status >= 400)
+                    {
+                        throw new HttpRequestException($"Last.fm answered {(int)status}.", null, status);
                     }
                     return root.Clone();
                 }
