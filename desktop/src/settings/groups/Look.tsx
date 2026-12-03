@@ -14,6 +14,7 @@ import { Slider } from '~/ui/Slider';
 import { DEFAULT_ACCENT, useTheme } from '~/ui/theme';
 import { useLayout } from '~/layout/layout';
 import { setMiniLyrics } from '~/layout/MiniPlayer';
+import { FontPicker } from '~/settings/FontPicker';
 import { Card, Choice, Row, Toggle } from '~/settings/rows';
 
 const THEMES_HELP = 'https://github.com/LuckiRakki/rakki/blob/main/docs/THEMES.md';
@@ -161,18 +162,7 @@ export function Look() {
         <Row label="App Size" detail="Everything bigger or smaller, like zooming a browser.">
           <Slider label="App Size" value={app.size} min={0.8} max={1.5} step={0.05} show={(v) => `${Math.round(v * 100)}%`} onChange={(size) => setApp({ size })} />
         </Row>
-        <Row label="Typeface" detail="Figtree, as on the phone, Inter, or this computer's own.">
-          <Choice
-            label="Typeface"
-            value={app.font}
-            onChange={(font) => setApp({ font })}
-            options={[
-              { value: 'figtree', label: 'Figtree' },
-              { value: 'inter', label: 'Inter' },
-              { value: 'system', label: 'System' },
-            ]}
-          />
-        </Row>
+        <FontPicker />
       </Card>
       <Card title="Shape">
         <Row label="Corners" detail="Of covers, cards, rows and panels.">

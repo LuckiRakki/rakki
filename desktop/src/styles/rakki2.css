@@ -4,7 +4,8 @@
    circle or plain), and History and Stats. Themes still win where they set their own colours. */
 
 :root {
-  font-family: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
+  /* Settings > Look > Font sets --app-font (ui/applyLook.ts). */
+  font-family: var(--app-font, 'Figtree Variable', 'Segoe UI', system-ui, sans-serif);
   --bg: #0B0B0D;
   --surface: #141417;
   --surface-2: #1D1D21;

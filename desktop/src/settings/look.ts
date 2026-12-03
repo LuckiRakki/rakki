@@ -3,6 +3,8 @@
 // line graph with a faint mirror under it, audioMotion-analyzer's same settings), coloured by
 // the accent, so it follows Lucid; Feishin's white and grey is one of the colour choices.
 import { create } from 'zustand';
+
+import { DEFAULT_FONT, isFontKey, type FontKey } from '@/appearance/fontList';
 import { kv } from '~/lib/kv';
 
 export type VisualizerStyle = 'line' | 'bars';
@@ -62,7 +64,10 @@ export const LYRICS_SIZE = { min: 0.5, max: 2.5, default: 1.3 };
 export interface AppLook {
   /** 0.8-1.5: everything bigger or smaller, like the browser's zoom. */
   size: number;
-  font: 'figtree' | 'inter' | 'system';
+  /** One of the fonts both apps have (@/appearance/fontList), this computer's own, or one installed on it. */
+  font: FontKey | 'system' | 'installed';
+  /** The installed font's name, for 'installed'. */
+  installedFont: string;
   corners: 'rounded' | 'soft' | 'square';
   density: 'comfortable' | 'compact';
   /** Fewer animations: pages and panels appear without moving, backgrounds hold still. */
@@ -73,7 +78,7 @@ export interface AppLook {
   pause: 'circle' | 'plain';
 }
 
-export const APP_LOOK: AppLook = { size: 1, font: 'figtree', corners: 'rounded', density: 'comfortable', reduceMotion: false, glass: 'frost', pause: 'circle' };
+export const APP_LOOK: AppLook = { size: 1, font: DEFAULT_FONT, installedFont: '', corners: 'rounded', density: 'comfortable', reduceMotion: false, glass: 'frost', pause: 'circle' };
 
 interface LookState {
   visualizer: VisualizerLook;
@@ -88,6 +93,12 @@ interface LookState {
 
 const KEY = 'rakki.look';
 
+/** A font this version doesn't know (saved by a newer one) goes back to the default. */
+function appLook(app: AppLook): AppLook {
+  const known = isFontKey(app.font) || app.font === 'system' || (app.font === 'installed' && !!app.installedFont.trim());
+  return known ? app : { ...app, font: DEFAULT_FONT };
+}
+
 function saved(): Pick<LookState, 'visualizer' | 'background' | 'lyricsSize' | 'app'> {
   const fallback = { visualizer: FEISHIN, background: { motion: 'lively' as const, followMusic: true }, lyricsSize: LYRICS_SIZE.default, app: APP_LOOK };
   try {
@@ -101,7 +112,7 @@ function saved(): Pick<LookState, 'visualizer' | 'background' | 'lyricsSize' | '
       visualizer,
       background: { ...fallback.background, ...v.background },
       lyricsSize: typeof v.lyricsSize === 'number' ? v.lyricsSize : fallback.lyricsSize,
-      app: { ...fallback.app, ...v.app },
+      app: appLook({ ...fallback.app, ...v.app }),
     };
   } catch {
     return fallback;

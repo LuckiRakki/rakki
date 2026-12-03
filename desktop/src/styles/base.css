@@ -99,7 +99,7 @@ h1, h2, h3, p { margin: 0; }
 .skel-tile .skel-line { display: block; }
 .video-thumb.skel { background: var(--skel); }
 .server-bar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: var(--surface-3); color: var(--text); font-size: 13px; font-weight: 600; }
-.server-bar span { flex: 1; min-width: 0; }
+.server-bar > span:not(.ico) { flex: 1; min-width: 0; }
 .server-bar .text-btn { color: var(--text); }
 
 /* ---- Moving background (ui/DynamicBackground.tsx) and the visualizer (audio/Visualizer.tsx) ---- */
@@ -108,9 +108,7 @@ h1, h2, h3, p { margin: 0; }
 .visualizer { position: relative; min-height: 0; overflow: hidden; }
 .visualizer canvas { display: block; width: 100% !important; height: 100% !important; }
 
-/* ---- Settings -> Look (ui/applyLook.ts): typeface, corners, spacing, motion ---- */
-:root[data-font='inter'] { font-family: 'Inter Variable', 'Segoe UI', system-ui, sans-serif; }
-:root[data-font='system'] { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+/* ---- Settings -> Look (ui/applyLook.ts): corners, spacing, motion (the font is --app-font, in rakki2.css) ---- */
 :root[data-corners='soft'] { --radius: 6px; --radius-sm: 5px; --radius-art: 4px; }
 :root[data-corners='square'] { --radius: 2px; --radius-sm: 2px; --radius-art: 2px; }
 :root[data-density='compact'] .row { padding-top: 4px; padding-bottom: 4px; }

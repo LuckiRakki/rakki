@@ -16,6 +16,7 @@ const MODALS = [
   '/settings',
   '/downloads',
   '/customize',
+  '/fonts',
   '/lyrics-style',
   '/add-account',
   '/add-station',
