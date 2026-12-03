@@ -9,6 +9,7 @@ import { accountKey, useAuth } from '@/auth/store';
 import { useDownloads } from '@/downloads/store';
 import { songCount } from '@/lib/format';
 import { appVersion } from '@/lib/updates';
+import { SOURCE_NAMES } from '@/lib/worldwide';
 import { useSettings } from '@/settings/store';
 import { LastfmSettings } from '@/ui/LastfmSettings';
 import { T } from '@/ui/T';
@@ -45,7 +46,7 @@ export default function SettingsScreen() {
   const others = session ? accounts.filter((a) => accountKey(a) !== accountKey(session)) : accounts;
   const hasDownloads = useDownloads((s) => Object.keys(s.collections).length > 0);
   const lyricsMode = useSettings((s) => s.lyricsMode);
-  const lastfm = useSettings((s) => !!s.lastfmApiKey);
+  const worldSource = useSettings((s) => s.worldSource);
   const glass = t.appearance.glass;
   const downloadedSongs = useDownloads((s) => Object.values(s.tracks).filter((x) => x.state === 'done').length);
 
@@ -82,7 +83,7 @@ export default function SettingsScreen() {
     [
       { icon: 'stats-chart-outline', label: 'History and Stats', value: 'On', onPress: () => router.push('/stats'), keywords: 'plays listening top artists' },
       { icon: 'laptop-outline', label: 'Devices', value: 'This iPhone', onPress: () => router.push('/devices'), keywords: 'connect handoff remote' },
-      { icon: 'globe-outline', label: 'Connections', value: lastfm ? 'Last.fm' : '', onPress: () => setPage('connections'), keywords: 'lastfm last.fm performance log' },
+      { icon: 'globe-outline', label: 'Connections', value: SOURCE_NAMES[worldSource], onPress: () => setPage('connections'), keywords: 'listenbrainz lastfm last.fm worldwide plays performance log' },
     ],
     [
       { icon: 'information-circle-outline', label: 'About Rakki', value: appVersion(), onPress: () => setPage('about'), keywords: 'version update' },

@@ -1,4 +1,4 @@
-// An artist's page: the picture, popular songs (Last.fm's worldwide plays when there's a key,
+// An artist's page: the picture, popular songs (worldwide plays from ListenBrainz or Last.fm,
 // else yours), albums, singles, appearances, similar artists and the biography. They arrive in
 // that order (ui/reveal.tsx): Popular and Albums hold their places while they load; the rest
 // (often empty) join at the bottom once settled, so nothing above them ever moves.
@@ -8,7 +8,9 @@ import { useState } from 'react';
 import type { BaseItem } from '@/api/jellyfin';
 import { artColor } from '@/lib/blurhash';
 import { isSingleOrEp } from '@/lib/items';
-import { artistTopTracks, matchPopular } from '@/lib/lastfm';
+import { matchPopular } from '@/lib/lastfm';
+import { artistMbidOf } from '@/lib/listenbrainz';
+import { artistTopTracks, SOURCE_NAMES } from '@/lib/worldwide';
 import { useSettings } from '@/settings/store';
 import { useAuth } from '~/auth/session';
 import { setLiked } from '~/library/actions';
@@ -17,27 +19,30 @@ import { ActionBar, LibraryHeader, Picture, Shelf, TrackTable } from '~/ui/parts
 import { Bar, partOf, Reveal, revealProps, ShelfSkeleton, useReveal, type Part, type Step } from '~/ui/reveal';
 import { QueryState } from '~/ui/states';
 
-/** The artist's most played songs worldwide (Last.fm, matched to your library), else by your plays. */
+/** The artist's most played songs worldwide (lib/worldwide.ts, matched to your library), else by your plays. */
 function usePopular(artist: BaseItem | undefined) {
-  const key = useSettings((s) => s.lastfmApiKey.trim());
   const sortMine = useSettings((s) => s.popularSort === 'mine');
   const mineQ = useTopTracks(artist?.Id ?? '');
   const mine = mineQ.data ?? [];
   const library = useArtistTracks(artist?.Id ?? '').data;
-  const fromLastfm = !!artist && !!key && !sortMine;
+  const fromLastfm = !!artist && !sortMine;
   const lastfm = useQuery({
-    queryKey: ['artistPopular', artist?.Id],
+    queryKey: ['artistPopularWorld', artist?.Id],
     enabled: fromLastfm && !!library,
     staleTime: 24 * 3600_000,
-    queryFn: async () => matchPopular(await artistTopTracks(artist!.Name), library!, artist!.Id).slice(0, 10),
+    queryFn: async () => {
+      const top = await artistTopTracks(artist!.Name, artistMbidOf(artist));
+      return { source: top.source, list: matchPopular(top.tracks, library!, artist!.Id).slice(0, 10) };
+    },
   });
-  // Still loading: your plays, and Last.fm's when it's in use (so the list doesn't swap after showing).
+  // Still loading: your plays, and the worldwide ones when in use (so the list doesn't swap after showing).
   const loading = !mineQ.data && !mineQ.isError ? true : fromLastfm && !lastfm.data && !lastfm.isError;
-  if (lastfm.data?.length) {
-    const counts = Object.fromEntries(lastfm.data.map((p) => [p.track.Id, p.playcount]));
-    return { tracks: lastfm.data.map((p) => p.track), playsOf: (t: BaseItem) => counts[t.Id], source: 'Last.fm' as const, loading: false };
+  const world = lastfm.data;
+  if (world?.list.length) {
+    const counts = Object.fromEntries(world.list.map((p) => [p.track.Id, p.playcount]));
+    return { tracks: world.list.map((p) => p.track), playsOf: (t: BaseItem) => counts[t.Id], source: SOURCE_NAMES[world.source], loading: false };
   }
-  return { tracks: mine, playsOf: undefined, source: 'you' as const, loading };
+  return { tracks: mine, playsOf: undefined, source: null, loading };
 }
 
 /** Popular: the heading, five songs (ten with See More), and the button; placeholder rows until then. */
@@ -51,7 +56,7 @@ function Popular({ popular, step }: { popular: ReturnType<typeof usePopular>; st
           <Bar as="h2" width={18} />
         ) : (
           <h2>
-            Popular <span className="muted small">{popular.source === 'Last.fm' ? 'worldwide plays from Last.fm' : 'your plays'}</span>
+            Popular <span className="muted small">{popular.source ? `worldwide plays from ${popular.source}` : 'your plays'}</span>
           </h2>
         )}
       </div>

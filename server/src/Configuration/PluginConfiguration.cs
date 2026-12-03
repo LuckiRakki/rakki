@@ -10,6 +10,16 @@ namespace Jellyfin.Plugin.Rakki.Configuration
         /// <summary>The user's own Last.fm API key (last.fm/api/account/create). Never sent to apps.</summary>
         public string LastFmApiKey { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Where the Daily Mixes' worldwide data comes from first: "ListenBrainz" (free, the
+        /// default) or "LastFm" (the key above; needs Last.fm Pro since December 2026). The other
+        /// fills in what the first doesn't know.
+        /// </summary>
+        public string WorldSource { get; set; } = "ListenBrainz";
+
+        /// <summary>Tries for each ListenBrainz/MusicBrainz request before saved data is used (and flagged in the log).</summary>
+        public int WorldRetries { get; set; } = 3;
+
         /// <summary>The Jellyfin user the mixes are built for (empty: the first administrator).</summary>
         public string MixUserId { get; set; } = string.Empty;
 

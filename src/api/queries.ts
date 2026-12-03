@@ -20,7 +20,8 @@ import {
 } from '@/downloads/offline';
 import { useDownloads } from '@/downloads/store';
 import { seededShuffle } from '@/library/view';
-import { artistTopTracks, LastfmError, matchKey, matchPopular, trackPlaycount } from '@/lib/lastfm';
+import { matchKey, matchPopular } from '@/lib/lastfm';
+import { artistTopTracks, trackPlaycount } from '@/lib/worldwide';
 import { keepGenres, lastGenres } from '@/lib/lastGenres';
 import { isMix, mixNumber } from '@/lib/mixes';
 import { useOffline } from '@/lib/online';
@@ -254,27 +255,26 @@ export const useTopTracks = (id?: string) =>
     offline: () => offlineArtistTracks(id!).slice(0, 10),
   });
 /**
- * The artist's songs in the library, ordered by worldwide plays on Last.fm (with the counts).
- * Off without a Last.fm key; online only.
+ * The artist's songs in the library, ordered by worldwide plays (with the counts and which
+ * service they came from: ListenBrainz, or Last.fm; lib/worldwide.ts). Online only.
  */
-export function useArtistPopular(artistId?: string, artistName?: string) {
-  const hasKey = useSettings((s) => s.lastfmApiKey.trim().length > 0);
+export function useArtistPopular(artistId?: string, artistName?: string, artistMbid?: string) {
   return useUserQuery(
-    ['artistPopular', artistId, artistName],
+    ['artistPopularWorld', artistId, artistName],
     async (c) => {
-      const [top, library] = await Promise.all([artistTopTracks(artistName!), c.getArtistTracks(artistId!)]);
-      return matchPopular(top, library, artistId!).slice(0, 10);
+      const [top, library] = await Promise.all([artistTopTracks(artistName!, artistMbid), c.getArtistTracks(artistId!)]);
+      return { source: top.source, list: matchPopular(top.tracks, library, artistId!).slice(0, 10) };
     },
-    { enabled: !!artistId && !!artistName && hasKey, staleTime: 6 * 60 * 60_000 },
+    { enabled: !!artistId && !!artistName, staleTime: 6 * 60 * 60_000 },
   );
 }
 
 /**
- * Last.fm plays for each of an album's songs, by song id (Settings → Last.fm → Plays on albums).
- * Three lookups at a time, to stay well inside Last.fm's rate limit; each is kept a week.
+ * Worldwide plays for each of an album's songs, by song id (ListenBrainz or Last.fm)
+ * (Settings → Worldwide Data → Plays on Albums). Three lookups at a time; each is kept a week.
  */
 export function useAlbumLastfmPlays(albumId?: string, tracks?: BaseItem[]) {
-  const on = useSettings((s) => s.lastfmAlbumPlays && s.lastfmApiKey.trim().length > 0);
+  const on = useSettings((s) => s.lastfmAlbumPlays);
   return useUserQuery(
     ['albumLastfmPlays', albumId, tracks?.length ?? 0],
     async () => {
@@ -284,12 +284,10 @@ export function useAlbumLastfmPlays(albumId?: string, tracks?: BaseItem[]) {
       const worker = async () => {
         while (next < list.length) {
           const track = list[next++];
-          try {
-            const n = await trackPlaycount(track.Artists?.[0] ?? track.AlbumArtist ?? '', track.Name);
-            if (n !== null) plays[track.Id] = n;
-          } catch (e) {
-            // A bad or suspended key stops the lot; anything else just skips that song.
-            if (e instanceof LastfmError && (e.code === 10 || e.code === 26)) throw e;
+          // A song nobody knows just shows no count.
+          const n = await trackPlaycount(track.Artists?.[0] ?? track.AlbumArtist ?? '', track.Name).catch(() => null);
+          if (n) {
+            plays[track.Id] = n.plays;
           }
         }
       };

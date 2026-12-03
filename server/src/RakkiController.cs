@@ -56,9 +56,13 @@ namespace Jellyfin.Plugin.Rakki
             {
                 await _lastFm.CheckKeyAsync(key, ct).ConfigureAwait(false);
             }
-            catch (LastFmException e)
+            catch (LastFmException e) when (e.Code != 33)
             {
                 return BadRequest(e.Message);
+            }
+            catch (LastFmException)
+            {
+                // A real key whose owner hasn't got Last.fm Pro: kept (ListenBrainz answers meanwhile).
             }
             plugin.Configuration.LastFmApiKey = key;
             plugin.SaveConfiguration();

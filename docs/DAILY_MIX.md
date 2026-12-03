@@ -52,6 +52,21 @@ What's stored where on the server:
 
 ## The data
 
+**Since plugin 0.6 (2026-12-03) worldwide data comes from ListenBrainz by default** (free, no
+key; `ListenBrainz/ListenBrainzClient.cs`), with Last.fm second (settings: "Worldwide data
+from"). The chosen one answers first and the other fills in what it doesn't know
+(`DailyMix/WorldData.cs`). ListenBrainz knows artists by MusicBrainz id: from the library's
+artist entries (93% have one), else the songs' tags, else MusicBrainz's search (1 request/s).
+What it gives: `popularity/top-recordings-for-artist` (listens per song), `popularity/artist`
+(listeners, 100 artists a request), `metadata/artist?inc=tag` (MusicBrainz tags, 25 a request,
+scaled so the top tag is 100 like Last.fm's), labs `similar-artists/json` (scores, scaled so
+the closest is 1). ListenBrainz has about 1/13 of Last.fm's listeners, so "niche" scales its
+counts up. Kept 30 days in `listenbrainz-cache.json` (ids 90). Each request is tried
+WorldRetries times (default 3); then the saved answer is used, however old, the build goes on,
+and the log says **SAVED DATA** (a warning when it starts, a warning with the count at the end,
+and a note in the preview); ListenBrainz is then left alone for 30 minutes. The Last.fm
+descriptions below still hold when Last.fm is the source.
+
 - **Your plays:** every song's play count, last played date and like (Jellyfin user data).
   "Plays lately" = plays weighted by recency (a play this week counts more than one in May).
 - **Worldwide popularity:** Last.fm `track.getInfo` / `artist.getTopTracks` playcount and

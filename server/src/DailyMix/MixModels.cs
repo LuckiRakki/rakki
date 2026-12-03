@@ -16,6 +16,13 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         public DateTime BuiltUtc   { get; set; }
         public double   Seconds    { get; set; }
         public int      LastFmRequests { get; set; }
+        public int      ListenBrainzRequests { get; set; }
+        /// <summary>Where worldwide data came from first: "ListenBrainz" or "Last.fm".</summary>
+        public string   Source     { get; set; } = string.Empty;
+        /// <summary>Lookups answered from saved data because ListenBrainz didn't answer (flagged in the log).</summary>
+        public int      SavedAnswers { get; set; }
+        /// <summary>Of those, lookups with nothing saved either.</summary>
+        public int      MissingAnswers { get; set; }
         public int      Songs      { get; set; }
         public int      Artists    { get; set; }
         /// <summary>Artists who led a mix in the last few days and so can't lead today.</summary>

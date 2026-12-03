@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 
 import type { BaseItem } from '@/api/jellyfin';
 import { releaseKind } from '@/lib/items';
-import { trackPlaycount } from '@/lib/lastfm';
+import { trackPlaycount } from '@/lib/worldwide';
 import { isMix } from '@/lib/mixes';
 import { useSettings } from '@/settings/store';
 import { changePlaylistPicture, movePlaylistSong, setLiked } from '~/library/actions';
@@ -20,13 +20,12 @@ import { Empty, QueryState } from '~/ui/states';
 /** Placeholder rows for a list of `count` songs (as many as fit on screen). */
 const holdFor = (count?: number) => Math.max(1, Math.min(count || 10, 14));
 
-/** Worldwide plays for an album's songs from Last.fm (when there's a key), a few at a time. */
+/** Worldwide plays for an album's songs (ListenBrainz or Last.fm, lib/worldwide.ts), a few at a time. */
 function useAlbumLastfmPlays(album: BaseItem | undefined, tracks: BaseItem[]) {
-  const key = useSettings((s) => s.lastfmApiKey.trim());
   const on = useSettings((s) => s.lastfmAlbumPlays);
   return useQuery({
     queryKey: ['albumLastfm', album?.Id, tracks.length],
-    enabled: !!album && !!key && on && tracks.length > 0,
+    enabled: !!album && on && tracks.length > 0,
     staleTime: 24 * 3600_000,
     queryFn: async () => {
       const out: Record<string, number> = {};
@@ -34,7 +33,7 @@ function useAlbumLastfmPlays(album: BaseItem | undefined, tracks: BaseItem[]) {
         await Promise.all(
           tracks.slice(i, i + 4).map(async (t) => {
             const n = await trackPlaycount(t.Artists?.[0] ?? album!.AlbumArtist ?? '', t.Name).catch(() => null);
-            if (n !== null) out[t.Id] = n;
+            if (n) out[t.Id] = n.plays;
           }),
         );
       }

@@ -91,8 +91,8 @@ namespace Jellyfin.Plugin.Rakki.LastFm
         /// <summary>Last.fm refused the key lately (it needs Pro): answers come from the cache only.</summary>
         public bool Refused => DateTime.UtcNow < _refusedUntil;
 
-        /// <summary>Errors that mean "this key gets nothing from Last.fm right now".</summary>
-        private static bool IsRefusal(LastFmException e) => e.Code == 33;
+        /// <summary>Errors that mean "this key gets nothing from Last.fm right now": bad (10), suspended (26), needs Pro (33).</summary>
+        private static bool IsRefusal(LastFmException e) => e.Code is 10 or 26 or 33;
 
         /// <summary>Whether an answer is already kept (no request needed).</summary>
         public bool IsKept(string method, string artist) => TryKept(KeyOf(method, artist), out _);
@@ -208,7 +208,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
             {
                 if (!Refused)
                 {
-                    _logger.LogWarning("Rakki: Last.fm refused the key ({Message}); using saved Last.fm answers and your genres until it's tried again in {Hours} hours",
+                    _logger.LogWarning("Rakki: SAVED DATA: Last.fm refused the key ({Message}); saved Last.fm answers only until it's tried again in {Hours} hours",
                         e.Message, RefusedFor.TotalHours);
                 }
                 _refusedUntil = DateTime.UtcNow + RefusedFor;
@@ -220,14 +220,14 @@ namespace Jellyfin.Plugin.Rakki.LastFm
                 // A 401/403 with no Last.fm error in it counts as a refusal (asked again later).
                 if (e.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
                 {
-                    if (!Refused) _logger.LogWarning("Rakki: Last.fm answered {Status}; using saved Last.fm answers and your genres for now", (int)e.StatusCode);
+                    if (!Refused) _logger.LogWarning("Rakki: SAVED DATA: Last.fm answered {Status}; saved Last.fm answers only for now", (int)e.StatusCode);
                     _refusedUntil = DateTime.UtcNow + RefusedFor;
                 }
                 else
                 {
                     // Down or unreachable (each request was already tried 3 times): saved answers
                     // for half an hour, instead of three slow tries for every artist.
-                    if (!Refused) _logger.LogWarning(e, "Rakki: Last.fm didn't answer; using saved Last.fm answers and your genres for 30 minutes");
+                    if (!Refused) _logger.LogWarning(e, "Rakki: SAVED DATA: Last.fm didn't answer after 3 tries; saved Last.fm answers only for 30 minutes");
                     _refusedUntil = DateTime.UtcNow + TimeSpan.FromMinutes(30);
                 }
                 return read(Stale(key));

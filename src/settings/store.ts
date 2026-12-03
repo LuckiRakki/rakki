@@ -31,8 +31,11 @@ export const DOWNLOAD_QUALITY_OPTIONS: { value: DownloadQuality; label: string; 
 /** Spicy = the full word-by-word engine (default, the focus). Regular = clean line by line. */
 export type LyricsMode = 'spicy' | 'regular';
 
-/** An artist's Popular songs: by worldwide plays on Last.fm, or by your own plays. */
+/** An artist's Popular songs: by worldwide plays ('lastfm' is the old name, kept), or by your own plays. */
 export type PopularSort = 'lastfm' | 'mine';
+
+/** Where worldwide plays and similar artists come from: ListenBrainz (free) or Last.fm (needs Pro). */
+export type WorldSource = 'listenbrainz' | 'lastfm';
 
 interface Settings {
   wifiBitrate: Bitrate;
@@ -49,10 +52,12 @@ interface Settings {
   normalize: boolean;
   /** When the queue runs out, keep going with similar songs. */
   autoplay: boolean;
-  /** The user's own Last.fm API key (worldwide play counts). Empty = not set up. */
+  /** The user's own Last.fm API key (the second source of worldwide data). Empty = not set up. */
   lastfmApiKey: string;
+  /** Which service answers first for worldwide data; the other fills in (lib/worldwide.ts). */
+  worldSource: WorldSource;
   popularSort: PopularSort;
-  /** Last.fm play counts under each song on album pages (with a key). */
+  /** Worldwide play counts under each song on album pages (name kept from the Last.fm days). */
   lastfmAlbumPlays: boolean;
   /** Long song titles scroll (mini-player, player, lyrics); off: cut off with "…". */
   scrollTitles: boolean;
@@ -84,6 +89,7 @@ const DEFAULTS: Settings = {
   normalize: true,
   autoplay: true,
   lastfmApiKey: '',
+  worldSource: 'listenbrainz',
   popularSort: 'lastfm',
   lastfmAlbumPlays: true,
   scrollTitles: true,

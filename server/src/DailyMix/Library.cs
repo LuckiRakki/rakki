@@ -42,7 +42,10 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         /// </summary>
         public double Lately { get; init; }
 
-        /// <summary>Worldwide plays on Last.fm (filled in for the songs a mix considers; -1 = unknown).</summary>
+        /// <summary>The song's artist's MusicBrainz id from its tags, when it has exactly one artist.</summary>
+        public string?  ArtistMbid { get; init; }
+
+        /// <summary>Worldwide plays (ListenBrainz or Last.fm; filled in for the songs a mix considers; -1 = unknown).</summary>
         public long LastFmPlays { get; set; } = -1;
     }
 
@@ -50,6 +53,8 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
     {
         public string     Key    { get; init; } = string.Empty;
         public string     Name   { get; init; } = string.Empty;
+        /// <summary>The MusicBrainz id (the library's artist, else the songs' tags), for ListenBrainz.</summary>
+        public string?    Mbid   { get; set; }
         public List<Song> Songs  { get; } = new();
         public int        Plays  => Songs.Sum(s => s.Plays);
         public double     Lately => Songs.Sum(s => s.Lately);
@@ -101,6 +106,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
                     Skips      = skipped,
                     Added      = item.DateCreated,
                     Lately     = LatelyOf(plays, ud?.LastPlayedDate, ud?.IsFavorite ?? false, now),
+                    ArtistMbid = (item.Artists?.Count ?? 0) <= 1 ? MbidOf(item) : null,
                 };
                 lib.Songs.Add(song);
             }
@@ -121,8 +127,26 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
                 }
                 a.Songs.Add(s);
             }
+
+            // MusicBrainz ids: the library's artist entries (most have one, from the music's tags),
+            // else what the artist's songs say.
+            var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var a in library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { BaseItemKind.MusicArtist }, Recursive = true }))
+            {
+                if (MbidOf(a) is string id) ids.TryAdd(NameKey(a.Name ?? string.Empty), id);
+            }
+            foreach (var a in lib.Artists.Values)
+            {
+                a.Mbid = ids.GetValueOrDefault(a.Key)
+                    ?? a.Songs.Select(s => s.ArtistMbid).Where(m => m != null).GroupBy(m => m).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+            }
             return lib;
         }
+
+        /// <summary>The item's MusicBrainz artist id (the first, when tags list several), if it has one.</summary>
+        private static string? MbidOf(BaseItem item) =>
+            item.ProviderIds != null && item.ProviderIds.TryGetValue("MusicBrainzArtist", out var v) && v != null
+                && Guid.TryParse(v.Split(';', '/')[0].Trim(), out var g) ? g.ToString("D") : null;
 
         private static double LatelyOf(int plays, DateTime? last, bool liked, DateTime now)
         {

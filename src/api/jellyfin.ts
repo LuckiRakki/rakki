@@ -69,6 +69,8 @@ export interface BaseItem {
   Etag?: string;
   /** The file on the server (Fields=Path; administrators only). Desktop's Edit Metadata. */
   Path?: string;
+  /** Ids from other databases (MusicBrainzArtist, MusicBrainzTrack...), on full items (/Items/{id}). */
+  ProviderIds?: Record<string, string | undefined>;
   /** Credits (composers etc.), when the file has them and the request asked for People. */
   People?: { Name: string; Id: string; Type?: string; Role?: string }[];
   /** A radio station playing in the queue (not a Jellyfin item; see src/radio). */
