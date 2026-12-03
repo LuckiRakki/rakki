@@ -2,9 +2,10 @@
 // 1. Leads: a weighted draw, not "most played" (familiar, a little extra for niche artists,
 //    enough room in their tag group), never an artist who led in the last 3 days, and each lead
 //    from a different tag group.
-// 2. Neighbourhood: the lead plus the artists you have that Last.fm calls similar and that sit
+// (Worldwide data: ListenBrainz by default, or Last.fm; see WorldData.cs.)
+// 2. Neighbourhood: the lead plus the artists you have that listeners call similar and that sit
 //    in the same tag group (a little from the closest other group, at most 15%).
-// 3. Pools, 2:2:1: Popular (Last.fm plays), Yours (your plays lately), New (niche on Last.fm,
+// 3. Pools, 2:2:1: Popular (worldwide plays), Yours (your plays lately), New (niche worldwide,
 //    recently added or never played). A song lands in one pool only.
 // Songs you skip a lot are left out, and ones you skip sometimes rank lower.
 // No more than MaxPerAlbum (3) songs from one album, 15% from one artist (25% the lead).
@@ -32,7 +33,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
 
         private readonly Library _lib;
         private readonly TagGroups _groups;
-        private readonly LastFmClient _lastFm;
+        private readonly WorldData _world;
         private readonly PluginConfiguration _cfg;
         private readonly MixHistory _history;
         private readonly DateOnly _date;
@@ -40,11 +41,11 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         private readonly Random _rng;
         private readonly HashSet<string> _topTracksDone = new(StringComparer.Ordinal);
 
-        public MixBuilder(Library lib, TagGroups groups, LastFmClient lastFm, PluginConfiguration cfg, MixHistory history, DateOnly date, Guid user, DateTime now)
+        public MixBuilder(Library lib, TagGroups groups, WorldData world, PluginConfiguration cfg, MixHistory history, DateOnly date, Guid user, DateTime now)
         {
             _lib = lib;
             _groups = groups;
-            _lastFm = lastFm;
+            _world = world;
             _cfg = cfg;
             _history = history;
             _date = date;
@@ -87,19 +88,22 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
                 .Where(a => a.Plays >= _cfg.LeadMinPlays && a.Songs.Count >= MinLeadSongs && !resting.Contains(a.Key))
                 .Where(a => _groups.ArtistGroupOf.TryGetValue(a.Key, out var g) && _groups.Groups[g].SongCount >= MinGroupSongs)
                 .ToList();
-            stage.Report($"Looking up {eligible.Count} possible leads on Last.fm");
+            stage.Report($"Looking up {eligible.Count} possible leads on {WorldData.SourceName}");
             var lately = eligible.Select(a => a.Lately).OrderBy(x => x).ToList();
             var p90 = lately.Count > 0 ? lately[(int)(lately.Count * 0.9)] : 1;
             var candidates = new List<Candidate>();
             foreach (var a in eligible)
             {
                 ct.ThrowIfCancellationRequested();
-                var listeners = await Safe(() => _lastFm.ArtistListenersAsync(a.Name, ct), 0L).ConfigureAwait(false);
+                var listeners = await Safe(() => _world.ArtistListenersAsync(a, ct), 0L).ConfigureAwait(false);
                 var group = _groups.ArtistGroupOf[a.Key];
                 // Familiar, but flattened at the top so the most played don't always win.
                 var familiar = Math.Sqrt(Math.Min(1, Math.Log(1 + a.Lately) / Math.Log(2 + p90)));
-                // Niche: ~1.6× at a thousand Last.fm listeners, 1× at ten million.
-                var niche = listeners > 0 ? 1 + 0.6 * (1 - Math.Clamp((Math.Log10(listeners) - 3) / 4, 0, 1)) : 1.3;
+                // Niche: ~1.6× at a thousand Last.fm listeners, 1× at ten million. ListenBrainz has
+                // about a thirteenth of Last.fm's listeners (Radiohead: 461 thousand against six
+                // million), so its counts are scaled up to compare.
+                var worldwide = WorldData.LastFmFirst ? listeners : listeners * 13;
+                var niche = worldwide > 0 ? 1 + 0.6 * (1 - Math.Clamp((Math.Log10(worldwide) - 3) / 4, 0, 1)) : 1.3;
                 var room = Math.Min(1, _groups.Groups[group].SongCount / 200.0) * Math.Min(1, a.Songs.Count / 8.0);
                 candidates.Add(new Candidate { Artist = a, Group = group, Listeners = listeners, Score = familiar * niche * room });
             }
@@ -146,7 +150,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             var like = new Dictionary<string, double>(StringComparer.Ordinal) { [lead.Artist.Key] = 1 };
             var side = new Dictionary<string, double>(StringComparer.Ordinal);
             var sideGroups = new Dictionary<int, double>();
-            var similar = await Safe(() => _lastFm.SimilarArtistsAsync(lead.Artist.Name, ct), new List<LastFmSimilar>()).ConfigureAwait(false);
+            var similar = await Safe(() => _world.SimilarArtistsAsync(lead.Artist, ct), new List<LastFmSimilar>()).ConfigureAwait(false);
             foreach (var s in similar.Where(s => s.Match >= MinSimilar))
             {
                 var key = Library.NameKey(s.Name);
@@ -245,7 +249,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             {
                 if (!_topTracksDone.Add(k)) continue;
                 var artist = _lib.Artists[k];
-                var top = await Safe(() => _lastFm.TopTracksAsync(artist.Name, ct), new List<LastFmTopTrack>()).ConfigureAwait(false);
+                var top = await Safe(() => _world.TopTracksAsync(artist, ct), new List<LastFmTopTrack>()).ConfigureAwait(false);
                 var plays = new Dictionary<string, long>(StringComparer.Ordinal);
                 foreach (var t in top) plays.TryAdd(Library.TitleKey(t.Name), t.Playcount);
                 foreach (var s in artist.Songs) s.LastFmPlays = plays.TryGetValue(s.TitleKey, out var p) ? p : 0;
@@ -368,7 +372,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
                 Id = s.Id, Name = s.Name, Artist = s.Artist, Pool = poolOf[s.Id], YourPlays = s.Plays, LastFmPlays = Math.Max(0, s.LastFmPlays),
             }).ToList();
             mix.Pools = mix.Tracks.GroupBy(t => t.Pool).ToDictionary(g => g.Key, g => g.Count());
-            var listeners = lead.Listeners > 0 ? $"{lead.Listeners:N0} Last.fm listeners" : "unknown on Last.fm";
+            var listeners = lead.Listeners > 0 ? $"{lead.Listeners:N0} {WorldData.SourceName} listeners" : $"unknown on {WorldData.SourceName}";
             mix.Why = $"{lead.Artist.Name}: {lead.Artist.Plays} plays by you, {listeners}; group \"{mix.Group}\"; "
                 + $"{like.Count - 1} neighbour artists ({side.Count} from \"{(sideGroup >= 0 ? _groups.Groups[sideGroup].Label : "none")}\").";
             return mix;
@@ -405,14 +409,18 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             return n - 1;
         }
 
-        /// <summary>A Last.fm answer, or the fallback when Last.fm can't answer (a bad key still stops the build).</summary>
+        /// <summary>A worldwide answer, or the fallback when nobody can answer (nothing stops the build).</summary>
         private static async Task<T> Safe<T>(Func<Task<T>> call, T fallback)
         {
             try
             {
                 return await call().ConfigureAwait(false);
             }
-            catch (LastFmException e) when (e.Code != 10 && e.Code != 26)
+            catch (LastFmException)
+            {
+                return fallback;
+            }
+            catch (Jellyfin.Plugin.Rakki.ListenBrainz.WorldUnavailableException)
             {
                 return fallback;
             }

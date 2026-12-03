@@ -16,7 +16,7 @@ Rakki.
 | Lyrics source per song (0.4) | When a song has several kinds of lyrics (made in Rakki, the Spicy Lyrics API, its `.ttml` file, Jellyfin's own), pick the one it shows. Song-wide, in `rakki/lyrics-sources.json`; `/SpicyLyrics/{id}/ttml` answers with the pick (marked `Chosen`), or 404 when Jellyfin's are picked, so older apps follow it too | `GET /Rakki/Lyrics/{id}/Sources`, `PUT /Rakki/Lyrics/{id}/Source` |
 | History and Stats (0.5) | Every song played from any app on any device (30 seconds or more, or played to the end), kept per user in `history-<user>.json` in the plugin's data folder. The Rakki apps show your history, minutes per day and top artists, albums and songs | `GET /Rakki/History`, `GET /Rakki/Stats?days=7&tz=-300` |
 
-Data: `/config/data/plugins/Jellyfin.Plugin.Rakki/` (Last.fm cache, skips, Daily Mix history,
+Data: `/config/data/plugins/Jellyfin.Plugin.Rakki/` (ListenBrainz and Last.fm caches, skips, Daily Mix history,
 lyrics search index, Spicy Lyrics API cache) and `/config/data/rakki/` (per-user data,
 `edits.json` for audio edits, `lyrics/` for lyrics made in Rakki, `lyrics-sources.json` for picked lyrics sources). Settings:
 `/config/data/plugins/configurations/Jellyfin.Plugin.Rakki.xml`.

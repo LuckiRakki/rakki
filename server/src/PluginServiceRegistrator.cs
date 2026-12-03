@@ -22,6 +22,8 @@ namespace Jellyfin.Plugin.Rakki
         {
             serviceCollection.AddHttpClient();
             serviceCollection.AddSingleton<LastFmClient>();
+            serviceCollection.AddSingleton<ListenBrainz.ListenBrainzClient>();
+            serviceCollection.AddSingleton<DailyMix.WorldData>();
             serviceCollection.AddSingleton<MixService>();
             serviceCollection.AddSingleton<MixPublisher>();
             serviceCollection.AddSingleton<SkipTracker>();

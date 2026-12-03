@@ -1,18 +1,19 @@
 // The smart queue, like Spotify's radio and autoplay: songs like the ones playing, picked from
-// what Last.fm listeners play alongside them (similar songs, similar artists' popular songs)
+// what listeners worldwide play alongside them (ListenBrainz or Last.fm, lib/worldwide.ts:
+// similar artists' popular songs, and similar songs with Last.fm)
 // and from your own taste (your likes and most played by those artists), plus Jellyfin's
 // instant mix. It runs after the first song has started, never before, and gives itself a
 // fixed time: whatever has come back by then is used, so it's done in well under 11 seconds.
-// Without a Last.fm key (or the search index, which matches Last.fm's names to your library)
-// it's Jellyfin's instant mix and your own plays.
+// Without the search index (which matches worldwide names to your library) it's Jellyfin's
+// instant mix and your own plays.
 import type { BaseItem, JellyfinClient } from '@/api/jellyfin';
-import { artistTopTracks, matchKey, similarArtists, similarTracks } from '@/lib/lastfm';
+import { matchKey } from '@/lib/lastfm';
+import { artistTopTracks, similarArtists, similarTracks } from '@/lib/worldwide';
 import { libraryLookup, type LibraryLookup } from '@/search/index';
-import { useSettings } from '@/settings/store';
 
-/** Waiting for the sources (Jellyfin, Last.fm) … */
+/** Waiting for the sources (Jellyfin, worldwide data) … */
 const SOURCES_MS = 6500;
-/** … then for the songs Last.fm suggested that weren't already loaded. */
+/** … then for the songs worldwide data suggested that weren't already loaded. */
 const FETCH_MS = 3000;
 /** How many similar artists' songs to look at. */
 const SIMILAR_ARTISTS = 6;
@@ -22,7 +23,7 @@ interface Candidate {
   item?: BaseItem;
   /** How much it's like the seed songs, 0–1 (the best of its sources). */
   sim: number;
-  /** How much the world plays it, 0–1 (Last.fm), when known. */
+  /** How much the world plays it, 0–1 (ListenBrainz or Last.fm), when known. */
   pop?: number;
   sources: Set<string>;
 }
@@ -65,8 +66,10 @@ export async function buildSmartQueue(
     c.sources.add(source);
   };
 
-  const lastfm = !!useSettings.getState().lastfmApiKey.trim();
-  const lookup = lastfm ? libraryLookup() : null;
+  // Worldwide data (ListenBrainz, or Last.fm; lib/worldwide.ts) needs no setting up; it only
+  // needs the search index to match its names to your library.
+  const lookup = libraryLookup();
+  const lastfm = !!lookup;
   const seedArtistIds = [...(seed.ArtistItems ?? []), ...(seed.AlbumArtists ?? [])].map((a) => a.Id).filter(Boolean);
 
   const sources: Promise<unknown>[] = [
@@ -89,16 +92,16 @@ export async function buildSmartQueue(
     }
     // The seed artist's most played songs worldwide.
     sources.push(
-      artistTopTracks(artistOf(seed)).then((top) => {
+      artistTopTracks(artistOf(seed)).then(({ tracks: top }) => {
         top.forEach((t, r) => {
           for (const id of lookup.song(artistOf(seed), t.name)) offer('artist', id, 0.5 * (1 - (r / top.length) * 0.5), popularity(t.playcount));
         });
       }),
     );
   }
-  // Similar artists you have: their popular songs (Last.fm), and what you play of theirs.
+  // Similar artists you have: their popular songs (worldwide), and what you play of theirs.
   sources.push(
-    // (Your own picks don't wait on a slow Last.fm for more than 3 s.)
+    // (Your own picks don't wait on slow worldwide data for more than 3 s.)
     (lookup ? Promise.race([similarArtists(artistOf(seed)).catch(() => []), sleep(3000).then(() => [])]) : Promise.resolve([])).then((similar) =>
       Promise.allSettled([
         ...(lookup ? similarPopular(lookup, similar, offer) : []),
@@ -109,7 +112,7 @@ export async function buildSmartQueue(
 
   await Promise.race([Promise.allSettled(sources), sleep(SOURCES_MS)]);
 
-  // Load the suggested songs that only came from Last.fm (most promising first).
+  // Load the suggested songs that only came from worldwide data (most promising first).
   const missing = [...pool.values()]
     .filter((c) => !c.item)
     .sort((a, b) => b.sim + (b.pop ?? 0) - (a.sim + (a.pop ?? 0)))
@@ -136,7 +139,7 @@ function similarPopular(lookup: LibraryLookup, similar: { name: string; match: n
     .filter((a) => lookup.artist(a.name))
     .slice(0, SIMILAR_ARTISTS)
     .map((a) =>
-      artistTopTracks(a.name).then((top) => {
+      artistTopTracks(a.name).then(({ tracks: top }) => {
         top.slice(0, 30).forEach((t, r) => {
           for (const id of lookup.song(a.name, t.name)) {
             offer('similarArtists', id, 0.1 + a.match * 0.6 * (1 - (r / 30) * 0.5), popularity(t.playcount));

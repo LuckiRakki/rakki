@@ -3,21 +3,31 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 
 import { checkLastfmKey, LastfmError } from '@/lib/lastfm';
-import { useSettings } from '@/settings/store';
+import { SOURCE_NAMES } from '@/lib/worldwide';
+import { useSettings, type WorldSource } from '@/settings/store';
+import { Segmented } from '@/ui/Segmented';
 import { Toggle } from '@/ui/SettingRows';
 import { T } from '@/ui/T';
 import { makeStyles, useTheme } from '@/ui/theme';
 
 const GET_KEY_URL = 'https://www.last.fm/api/account/create';
 
+const SOURCES: { value: WorldSource; label: string }[] = [
+  { value: 'listenbrainz', label: SOURCE_NAMES.listenbrainz },
+  { value: 'lastfm', label: SOURCE_NAMES.lastfm },
+];
+
 /**
- * Settings → Last.fm: the user's own API key, for worldwide play counts on artist and album
- * pages. Shared with the Rakki plugin on the server when there is one (lib/companion.ts).
+ * Settings → Worldwide Data: where worldwide play counts and similar artists come from
+ * (ListenBrainz by default, free; Last.fm with the user's own key, which needs Last.fm Pro
+ * since December 2026), and the Last.fm key. The key is shared with the Rakki plugin on the
+ * server when there is one (lib/companion.ts).
  */
 export function LastfmSettings() {
   const t = useTheme();
   const styles = useStyles();
   const saved = useSettings((s) => s.lastfmApiKey);
+  const source = useSettings((s) => s.worldSource);
   const albumPlays = useSettings((s) => s.lastfmAlbumPlays);
   const [key, setKey] = useState(saved);
   const [state, setState] = useState<{ checking: boolean; result: string | null }>({ checking: false, result: null });
@@ -33,23 +43,46 @@ export function LastfmSettings() {
     setState({ checking: true, result: null });
     try {
       await checkLastfmKey(key);
-      setState({ checking: false, result: 'Works. Artist pages now show worldwide plays.' });
+      setState({ checking: false, result: 'Works. Last.fm answers whenever ListenBrainz can’t, or first if you pick it.' });
     } catch (e) {
-      setState({ checking: false, result: e instanceof LastfmError ? e.message : 'That key didn’t work.' });
+      setState({
+        checking: false,
+        result:
+          e instanceof LastfmError && e.code === 33
+            ? 'Last.fm only answers this key with Last.fm Pro, so ListenBrainz answers for now. The key stays in case you get Pro.'
+            : e instanceof LastfmError
+              ? e.message
+              : 'That key didn’t work.',
+      });
     }
   };
 
   return (
     <>
       <T variant="label" style={styles.section}>
-        Last.fm
+        Worldwide Data
       </T>
       <View style={styles.card}>
-        <T variant="bodyStrong">Worldwide play counts</T>
+        <T variant="bodyStrong">Source</T>
+        <T variant="caption" style={{ fontSize: t.size(12), marginTop: 2, marginBottom: t.space.md }}>
+          Worldwide plays for artists&apos; popular songs and on album pages, and similar artists
+          for the smart queue. ListenBrainz is free and needs nothing. Last.fm needs your own key,
+          and since December 2026 Last.fm only answers keys whose owner has Last.fm Pro. The one
+          you pick answers first; the other fills in when it can&apos;t.
+        </T>
+        <Segmented options={SOURCES} value={source} onChange={(v) => useSettings.getState().set('worldSource', v)} />
+        <Toggle
+          label="Plays on Albums"
+          detail="Worldwide play counts under each song on album pages"
+          value={albumPlays}
+          onChange={(v) => useSettings.getState().set('lastfmAlbumPlays', v)}
+        />
+        <T variant="bodyStrong" style={{ marginTop: t.space.lg }}>
+          Last.fm API Key
+        </T>
         <T variant="caption" style={{ fontSize: t.size(12), marginTop: 2 }}>
-          Plays on Last.fm for artists&apos; popular songs and on album pages. That needs a free
-          Last.fm API key: create one, then paste it here. If your server has the Rakki plugin,
-          it gets the key too (for Daily Mixes), and a key already there fills in here.
+          Optional. If your server has the Rakki plugin, it gets the key too (for Daily Mixes), and
+          a key already there fills in here.
         </T>
         <TextInput
           value={key}
@@ -72,7 +105,7 @@ export function LastfmSettings() {
           <Pressable
             onPress={() => void WebBrowser.openBrowserAsync(GET_KEY_URL)}
             style={({ pressed }) => [styles.button, pressed && { opacity: 0.7 }]}>
-            <T variant="bodyStrong">Get a free key</T>
+            <T variant="bodyStrong">Get a Key</T>
           </Pressable>
           <Pressable
             disabled={!key.trim() || state.checking}
@@ -81,12 +114,6 @@ export function LastfmSettings() {
             {state.checking ? <ActivityIndicator color={t.colors.text} /> : <T variant="bodyStrong">Check</T>}
           </Pressable>
         </View>
-        <Toggle
-          label="Plays on albums"
-          detail="Last.fm play counts under each song on album pages"
-          value={albumPlays}
-          onChange={(v) => useSettings.getState().set('lastfmAlbumPlays', v)}
-        />
       </View>
     </>
   );

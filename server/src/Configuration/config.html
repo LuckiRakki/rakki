@@ -17,17 +17,38 @@
                     <p>
                         Six playlists built every night at 12 AM from your library: each one led by a
                         different artist, kept to one kind of music, and mixed 2:2:1 from popular songs
-                        (Last.fm), songs you play, and songs that are new to you.
+                        (worldwide plays), songs you play, and songs that are new to you.
                     </p>
+
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="WorldSource">Worldwide data from</label>
+                        <select is="emby-select" id="WorldSource">
+                            <option value="ListenBrainz">ListenBrainz (free, no key)</option>
+                            <option value="LastFm">Last.fm (your key; needs Last.fm Pro)</option>
+                        </select>
+                        <div class="fieldDescription">
+                            Genre tags, worldwide plays, listeners and similar artists. The one picked answers first;
+                            the other fills in what it doesn't know.
+                        </div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="WorldRetries">Tries before saved data</label>
+                        <input is="emby-input" type="number" id="WorldRetries" min="1" max="10" step="1" />
+                        <div class="fieldDescription">
+                            How many times each ListenBrainz request is tried before the build uses the saved answer
+                            instead. Each time that happens it's flagged in the server log as SAVED DATA.
+                        </div>
+                    </div>
 
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="LastFmApiKey">Last.fm API key</label>
                         <input is="emby-input" type="text" id="LastFmApiKey" autocomplete="off" spellcheck="false" />
                         <div class="fieldDescription">
-                            Your own key from
+                            Optional: your own key from
                             <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api</a>.
-                            Since December 1, 2026 Last.fm only answers keys whose owner has Last.fm Pro. Without Pro
-                            (or without a key) the mixes still change every night, going by saved Last.fm answers and your genres and plays.
+                            Since December 1, 2026 Last.fm only answers keys whose owner has Last.fm Pro; without it,
+                            Last.fm's saved answers still fill in.
                             Shared with the Rakki app for administrators, so it only needs entering once (on either side).
                         </div>
                     </div>
@@ -201,7 +222,7 @@
                 <h2>Preview</h2>
                 <p>
                     What tonight's build would make, without changing anything. The first preview looks
-                    up every artist on Last.fm and takes a few minutes; after that it's quick.
+                    up every artist on ListenBrainz (or Last.fm) and takes a few minutes; after that it's quick.
                 </p>
                 <button is="emby-button" type="button" id="RakkiPreview" class="raised block">
                     <span>Preview tonight's mixes</span>
@@ -236,6 +257,8 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(PluginId).then(function (cfg) {
                         page.querySelector('#LastFmApiKey').value     = cfg.LastFmApiKey || '';
+                        page.querySelector('#WorldSource').value      = cfg.WorldSource === 'LastFm' ? 'LastFm' : 'ListenBrainz';
+                        page.querySelector('#WorldRetries').value     = cfg.WorldRetries || 3;
                         page.querySelector('#MixUserId').value        = cfg.MixUserId || '';
                         page.querySelector('#MixCount').value         = cfg.MixCount || 6;
                         page.querySelector('#MixSize').value          = cfg.MixSize || 100;
@@ -269,6 +292,8 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(PluginId).then(function (cfg) {
                         cfg.LastFmApiKey     = page.querySelector('#LastFmApiKey').value.trim();
+                        cfg.WorldSource      = page.querySelector('#WorldSource').value;
+                        cfg.WorldRetries     = Math.round(num('#WorldRetries', 3, 1, 10));
                         cfg.MixUserId        = page.querySelector('#MixUserId').value.trim();
                         cfg.MixCount         = Math.round(num('#MixCount', 6, 1, 12));
                         cfg.MixSize          = Math.round(num('#MixSize', 100, 10, 500));
@@ -298,7 +323,9 @@
 
                 function render(r) {
                     var h = '<p>' + esc(r.Date) + ': ' + r.Songs + ' songs, ' + r.Artists + ' artists, built in ' +
-                        r.Seconds + ' s (' + r.LastFmRequests + ' Last.fm requests).</p>';
+                        r.Seconds + ' s from ' + esc(r.Source || 'ListenBrainz') + ' (' + (r.ListenBrainzRequests || 0) +
+                        ' ListenBrainz requests, ' + r.LastFmRequests + ' Last.fm requests' +
+                        (r.SavedAnswers ? ', <strong>' + r.SavedAnswers + ' answers from saved data</strong>' : '') + ').</p>';
                     if (r.Resting.length) h += '<p>Resting (led in the last few days): ' + esc(r.Resting.join(', ')) + '</p>';
                     r.Notes.forEach(function (n) { h += '<p>' + esc(n) + '</p>'; });
                     r.Mixes.forEach(function (m) {
@@ -312,7 +339,7 @@
                         h += '<ol>';
                         m.Tracks.forEach(function (t) {
                             h += '<li>' + esc(t.Artist) + ' - ' + esc(t.Name) + ' <span style="opacity:.6">(' + esc(t.Pool) +
-                                ', yours ' + t.YourPlays + ', Last.fm ' + t.LastFmPlays.toLocaleString() + ')</span></li>';
+                                ', yours ' + t.YourPlays + ', worldwide ' + t.LastFmPlays.toLocaleString() + ')</span></li>';
                         });
                         h += '</ol></details>';
                     });

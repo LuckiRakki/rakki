@@ -1,7 +1,8 @@
-// Settings → Connections: Last.fm, Discord and MRQ.
+// Settings → Connections: Worldwide Data (ListenBrainz, Last.fm), Discord and MRQ.
 import { useState } from 'react';
 
 import { checkLastfmKey, LastfmError } from '@/lib/lastfm';
+import { SOURCE_NAMES } from '@/lib/worldwide';
 import { useSettings } from '@/settings/store';
 import { inTauri } from '~/lib/tauri';
 import { mrqVersion, normalizeMrqUrl, useMrq } from '~/mrq/client';
@@ -16,11 +17,24 @@ export function LastfmCard() {
   const [key, setKey] = useState(s.lastfmApiKey);
   const [note, setNote] = useState<string | null>(null);
   return (
-    <Card title="Last.fm">
+    <Card title="Worldwide Data">
+      <Row
+        label="Source"
+        detail="Worldwide plays on artist and album pages, and similar artists for radio. ListenBrainz is free and needs nothing; Last.fm needs your key, and since December 2026 only answers keys whose owner has Last.fm Pro. The one you pick answers first, the other fills in.">
+        <Choice
+          label="Source"
+          value={s.worldSource}
+          onChange={(worldSource) => s.set('worldSource', worldSource)}
+          options={[
+            { value: 'listenbrainz', label: SOURCE_NAMES.listenbrainz },
+            { value: 'lastfm', label: SOURCE_NAMES.lastfm },
+          ]}
+        />
+      </Row>
       <div className="setting column">
-        <div className="setting-label">API Key</div>
+        <div className="setting-label">Last.fm API Key</div>
         <div className="setting-detail">
-          Worldwide play counts on artist and album pages, smarter radio. Shared with your phone and the Rakki plugin on your server, so it only needs entering once.
+          Optional. Shared with your phone and the Rakki plugin on your server, so it only needs entering once.
         </div>
         <form
           className="row-form"
@@ -34,6 +48,11 @@ export function LastfmCard() {
             void checkLastfmKey(typed)
               .then(() => setNote('Saved. Last.fm accepted it.'))
               .catch((err) => {
+                // A real key whose owner hasn't got Pro stays: it works again if they get it.
+                if (err instanceof LastfmError && err.code === 33) {
+                  setNote('Saved, but Last.fm only answers it with Last.fm Pro, so ListenBrainz answers for now.');
+                  return;
+                }
                 if (useSettings.getState().lastfmApiKey === typed) s.set('lastfmApiKey', before);
                 setNote(`That key didn’t work, so the old one stays: ${err instanceof LastfmError ? err.message : 'Last.fm refused it.'}`);
               });
@@ -46,8 +65,8 @@ export function LastfmCard() {
         {note ? <div className="setting-detail">{note}</div> : null}
       </div>
       <More>
-        <Toggle on={s.lastfmAlbumPlays} onChange={(v) => s.set('lastfmAlbumPlays', v)} label="Plays on Album Pages" detail="Each song's worldwide plays from Last.fm." />
-        <Toggle on={s.popularSort === 'lastfm'} onChange={(v) => s.set('popularSort', v ? 'lastfm' : 'mine')} label="Popular by Worldwide Plays" detail="Artist pages' Popular by Last.fm (off: by your own plays)." />
+        <Toggle on={s.lastfmAlbumPlays} onChange={(v) => s.set('lastfmAlbumPlays', v)} label="Plays on Album Pages" detail="Each song's worldwide plays." />
+        <Toggle on={s.popularSort === 'lastfm'} onChange={(v) => s.set('popularSort', v ? 'lastfm' : 'mine')} label="Popular by Worldwide Plays" detail="Artist pages' Popular by worldwide plays (off: by your own plays)." />
       </More>
     </Card>
   );

@@ -22,13 +22,15 @@ import { setLiked, startRadio } from '@/library/actions';
 import { offlineArtistTracks } from '@/downloads/offline';
 import { isSingleOrEp } from '@/lib/items';
 import { formatCount } from '@/lib/lastfm';
+import { artistMbidOf } from '@/lib/listenbrainz';
+import { SOURCE_NAMES } from '@/lib/worldwide';
 import { isOffline, useOffline } from '@/lib/online';
 import { usePlayer } from '@/player/store';
 import { useSettings, type PopularSort } from '@/settings/store';
 import { StickyTitleBar, useScrollY } from '@/ui/CollapsingHeader';
 import { artistGenres, GenreChips } from '@/ui/GenreChips';
 import { openReleases } from '@/ui/nav';
-import { openOptions, showToast } from '@/ui/overlays';
+import { openOptions } from '@/ui/overlays';
 import { OfflineUnavailable } from '@/ui/OfflineUnavailable';
 import { Bone, gaveUp, Line, Reveal, ShelfSkeleton, TrackRowsSkeleton, useReveal, type Part } from '@/ui/Reveal';
 import { Shelf, SectionTitle } from '@/ui/Shelf';
@@ -55,10 +57,9 @@ export default function ArtistScreen() {
   const appearsOn = useAppearsOn(id);
   const top = useTopTracks(id);
   const similar = useSimilar(id);
-  const lastfm = useArtistPopular(id, artist.data?.Name);
+  const lastfm = useArtistPopular(id, artist.data?.Name, artistMbidOf(artist.data));
   const videos = useMusicVideos();
   const offline = useOffline();
-  const hasKey = useSettings((s) => s.lastfmApiKey.trim().length > 0);
   const popularSort = useSettings((s) => s.popularSort);
   const currentId = usePlayer((s) => s.queue[s.index]?.item.Id);
   const playing = usePlayer((s) => s.playing);
@@ -84,24 +85,24 @@ export default function ArtistScreen() {
   const tint = artColor(blurhash);
   const liked = a?.UserData?.IsFavorite ?? false;
   const source = { type: 'artist' as const, id, name: a?.Name ?? 'Artist' };
-  // Popular: Last.fm's worldwide order and counts when set up and online, otherwise your plays.
-  const byLastfm = popularSort === 'lastfm' && hasKey && !offline && !!lastfm.data?.length;
+  // Popular: the worldwide order and counts (ListenBrainz or Last.fm) when online, otherwise your plays.
+  const worldList = lastfm.data?.list;
+  const byLastfm = popularSort === 'lastfm' && !offline && !!worldList?.length;
   const rows: { track: BaseItem; subtitle: string }[] = byLastfm
-    ? lastfm.data!.map((x) => ({ track: x.track, subtitle: `${formatCount(x.playcount)} plays` }))
+    ? worldList!.map((x) => ({ track: x.track, subtitle: `${formatCount(x.playcount)} plays` }))
     : (top.data ?? []).map((track) => ({ track, subtitle: myPlays(track) }));
   const popular = rows.map((r) => r.track);
-  const wantLastfm = popularSort === 'lastfm' && hasKey && !offline;
+  const wantLastfm = popularSort === 'lastfm' && !offline;
 
   function chooseSort() {
     openOptions({
       title: 'Sort popular songs by',
       options: [
-        { key: 'lastfm', label: 'Popular worldwide (Last.fm)' },
+        { key: 'lastfm', label: 'Popular worldwide' },
         { key: 'mine', label: 'My plays' },
       ],
       selected: popularSort,
       onSelect: (key) => {
-        if (key === 'lastfm' && !hasKey) showToast('Add a Last.fm API key in Settings first');
         useSettings.getState().set('popularSort', key as PopularSort);
       },
     });
@@ -243,11 +244,11 @@ export default function ArtistScreen() {
             ) : null}
             {byLastfm ? (
               <T variant="caption" style={styles.source}>
-                Worldwide plays from Last.fm
+                Worldwide plays from {SOURCE_NAMES[lastfm.data!.source]}
               </T>
-            ) : popularSort === 'lastfm' && hasKey && !offline && lastfm.isError ? (
+            ) : popularSort === 'lastfm' && !offline && lastfm.isError ? (
               <T variant="caption" style={styles.source}>
-                Couldn’t get Last.fm play counts, so these are your plays
+                Couldn’t get worldwide plays, so these are your plays
               </T>
             ) : null}
           </View>

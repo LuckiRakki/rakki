@@ -32,7 +32,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         private readonly ILibraryManager _library;
         private readonly IUserDataManager _userData;
         private readonly IUserManager _users;
-        private readonly LastFmClient _lastFm;
+        private readonly WorldData _world;
         private readonly SkipTracker _skips;
         private readonly MixPublisher _publisher;
         private readonly ILogger<MixService> _logger;
@@ -44,12 +44,12 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         private string? _error;
         private MixPreview? _done;
 
-        public MixService(ILibraryManager library, IUserDataManager userData, IUserManager users, LastFmClient lastFm, SkipTracker skips, MixPublisher publisher, ILogger<MixService> logger)
+        public MixService(ILibraryManager library, IUserDataManager userData, IUserManager users, WorldData world, SkipTracker skips, MixPublisher publisher, ILogger<MixService> logger)
         {
             _library = library;
             _userData = userData;
             _users = users;
-            _lastFm = lastFm;
+            _world = world;
             _skips = skips;
             _publisher = publisher;
             _logger = logger;
@@ -123,11 +123,11 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
         public async Task<MixPreview> BuildAsync(Guid user, DateOnly date, CancellationToken ct)
         {
             var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Plugin not initialised.");
-            // No Last.fm key (or one Last.fm refuses without Pro): saved Last.fm answers and the
-            // songs' genres and plays make the mixes (LastFmClient).
-            if (!LastFmClient.HasKey) _logger.LogInformation("Rakki: no Last.fm key; Daily Mixes go by saved Last.fm answers, genres and plays");
             var clock = Stopwatch.StartNew();
-            var requestsBefore = _lastFm.Requests;
+            var lastFmBefore = _world.LastFm.Requests;
+            var lbBefore = _world.ListenBrainz.Requests;
+            var savedBefore = _world.ListenBrainz.SavedAnswers;
+            var missingBefore = _world.ListenBrainz.MissingAnswers;
             var now = DateTime.UtcNow;
             void Stage(string s)
             {
@@ -137,26 +137,27 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             Stage("Reading the library");
             var lib = Library.Read(_library, _userData, _users, user, now, _skips.For(user));
 
-            // Tag profiles: Last.fm tags for artists with 2+ songs or any plays; the rest go by their songs' genres.
+            // Tag profiles: worldwide tags for artists with 2+ songs or any plays; the rest go by their songs' genres.
             var lookUp = lib.Artists.Values.Where(a => a.Songs.Count >= 2 || a.Plays > 0).ToList();
             var profiles = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
             var done = 0;
             try
             {
+                await _world.PrefetchAsync(lookUp.Select(a => (a.Name, a.Mbid)).ToList(), new Progress<string>(Stage), ct).ConfigureAwait(false);
                 foreach (var a in lib.Artists.Values)
                 {
                     ct.ThrowIfCancellationRequested();
                     List<LastFmTag>? tags = null;
                     if (a.Songs.Count >= 2 || a.Plays > 0)
                     {
-                        if (done % 25 == 0) Stage($"Last.fm tags: {done} of {lookUp.Count} artists");
+                        if (done % 25 == 0) Stage($"{WorldData.SourceName} tags: {done} of {lookUp.Count} artists");
                         try
                         {
-                            tags = await _lastFm.ArtistTagsAsync(a.Name, ct).ConfigureAwait(false);
+                            tags = await _world.ArtistTagsAsync(a, ct).ConfigureAwait(false);
                         }
-                        catch (LastFmException e) when (e.Code != 10 && e.Code != 26)
+                        catch (LastFmException e)
                         {
-                            _logger.LogDebug("Rakki: no Last.fm tags for {Artist}: {Message}", a.Name, e.Message);
+                            _logger.LogDebug("Rakki: no worldwide tags for {Artist}: {Message}", a.Name, e.Message);
                         }
                         done++;
                     }
@@ -166,7 +167,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             }
             finally
             {
-                _lastFm.Save();
+                _world.Save();
             }
 
             Stage("Grouping tags");
@@ -178,6 +179,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
                 UserId  = user,
                 Songs   = lib.Songs.Count,
                 Artists = lib.Artists.Count,
+                Source  = WorldData.SourceName,
                 Groups  = groups.Groups.Where(g => g.SongCount > 0).OrderByDescending(g => g.SongCount).Select(g => new GroupInfo
                 {
                     Id = g.Id, Label = g.Label, Tags = g.Tags.Take(10).ToList(), Artists = g.Artists.Count, Songs = g.SongCount,
@@ -185,18 +187,28 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             };
             try
             {
-                var builder = new MixBuilder(lib, groups, _lastFm, cfg, MixHistory.Load(user), date, user, now);
+                var builder = new MixBuilder(lib, groups, _world, cfg, MixHistory.Load(user), date, user, now);
                 await builder.BuildAsync(preview, new Progress<string>(Stage), ct).ConfigureAwait(false);
             }
             finally
             {
-                _lastFm.Save();
+                _world.Save();
             }
             preview.BuiltUtc = DateTime.UtcNow;
             preview.Seconds = Math.Round(clock.Elapsed.TotalSeconds, 1);
-            preview.LastFmRequests = _lastFm.Requests - requestsBefore;
-            _logger.LogInformation("Rakki: built {Count} Daily Mixes for {Date} in {Seconds}s ({Requests} Last.fm requests)",
-                preview.Mixes.Count, preview.Date, preview.Seconds, preview.LastFmRequests);
+            preview.LastFmRequests = _world.LastFm.Requests - lastFmBefore;
+            preview.ListenBrainzRequests = _world.ListenBrainz.Requests - lbBefore;
+            preview.SavedAnswers = _world.ListenBrainz.SavedAnswers - savedBefore;
+            preview.MissingAnswers = _world.ListenBrainz.MissingAnswers - missingBefore;
+            _logger.LogInformation("Rakki: built {Count} Daily Mixes for {Date} in {Seconds}s from {Source} ({Lb} ListenBrainz/MusicBrainz requests, {LastFm} Last.fm requests)",
+                preview.Mixes.Count, preview.Date, preview.Seconds, preview.Source, preview.ListenBrainzRequests, preview.LastFmRequests);
+            if (preview.SavedAnswers > 0)
+            {
+                // Flagged loudly: tonight's mixes partly stand on old answers.
+                _logger.LogWarning("Rakki: SAVED DATA: the Daily Mixes for {Date} used {Saved} saved ListenBrainz answers ({Missing} with nothing saved) because ListenBrainz or MusicBrainz didn't answer after {Tries} tries",
+                    preview.Date, preview.SavedAnswers, preview.MissingAnswers, Math.Clamp(cfg.WorldRetries, 1, 10));
+                preview.Notes.Add($"{preview.SavedAnswers} answers came from saved data ({preview.MissingAnswers} had none saved) because ListenBrainz didn't answer after {Math.Clamp(cfg.WorldRetries, 1, 10)} tries.");
+            }
             return preview;
         }
     }
