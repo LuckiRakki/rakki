@@ -23,9 +23,22 @@ export function takePerfEvents(): PerfEvent[] {
   return waiting.splice(0);
 }
 
-/** A server answer arrived (its size in bytes, roughly: characters of text). */
-export function countApiBytes(n: number) {
+/** Bytes per kind of request (path with ids taken out) since the last sample. */
+const apiByPath = new Map<string, number>();
+
+/** A server answer arrived (its size in bytes, roughly: characters of text), from `url`. */
+export function countApiBytes(n: number, url?: string) {
   apiBytes += n;
+  if (url) {
+    const path = endpoint(url);
+    apiByPath.set(path, (apiByPath.get(path) ?? 0) + n);
+  }
+}
+
+/** "/Users/<id>/Items/<id>?..." → "/Users/:id/Items/:id": what was asked, not which item. */
+function endpoint(url: string): string {
+  const path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+  return path.replace(/[0-9a-f]{32}|[0-9a-f-]{36}/gi, ':id').slice(0, 60);
 }
 
 /** Bytes from the server since the last call. */
@@ -33,6 +46,21 @@ export function takeApiBytes(): number {
   const n = apiBytes;
   apiBytes = 0;
   return n;
+}
+
+/**
+ * The requests that brought in the most since the last call, when that was a lot (1 MB or
+ * more), as "path KB" (so a big burst in the log says what it was; 2026-12 logs had 74 MB with
+ * no way to tell).
+ */
+export function takeApiTop(totalBytes: number): string[] | undefined {
+  if (totalBytes < 1024 * 1024) {
+    apiByPath.clear();
+    return undefined;
+  }
+  const top = [...apiByPath.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  apiByPath.clear();
+  return top.map(([path, n]) => `${path} ${Math.round(n / 1024)}`);
 }
 
 let downloadBytes = 0;

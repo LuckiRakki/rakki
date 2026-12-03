@@ -255,6 +255,10 @@ export class SpicyScene {
   // screen's garbage: the performance logs showed 17-45 collections a second there.
   private readonly stopA = new Float32Array(4);
   private readonly stopB = new Float32Array(4);
+  private readonly stops = [this.stopA, this.stopB];
+  /** The sweep's two ends, reused every frame. */
+  private readonly p0 = { x: 0, y: 0 };
+  private readonly p1 = { x: 0, y: 0 };
   /** The last sweep shader, freed as soon as the next one replaces it (the picture keeps its own). */
   private sweep: SkShader | null = null;
   /** The edge fade, rebuilt only when its size changes. */
@@ -424,7 +428,20 @@ export class SpicyScene {
 
   /** Draw text in its runs (characters the lyrics font lacks use a system font). */
   private drawRuns(canvas: SkCanvas, runs: TextRun[], x: number, y: number, paint: SkPaint) {
-    for (const r of runs) canvas.drawText(r.text, x + r.dx, y, paint, r.font);
+    // Index loops in everything drawn each frame: a for…of makes an iterator object each time,
+    // hundreds a frame (part of the 24 collections a second in the 2026-12 performance logs).
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i];
+      canvas.drawText(r.text, x + r.dx, y, paint, r.font);
+    }
+  }
+
+  /** Every visual line of a plain row, in `paint`. */
+  private drawLines(canvas: SkCanvas, row: Row, top: number, paint: SkPaint) {
+    for (let i = 0; i < row.lines.length; i++) {
+      const l = row.lines[i];
+      this.drawRuns(canvas, l.runs, l.x, top + i * row.lineHeight + row.baseline, paint);
+    }
   }
 
   /** A synced line with word timings: words laid out and wrapped like the CSS flexbox. */
@@ -757,7 +774,7 @@ export class SpicyScene {
   private animateRow(row: Row, ms: number, dt: number): boolean {
     if (row.glow) return this.animatePlainRow(row, ms, dt);
     let busy = row.phase === 'active';
-    for (const w of row.words) if (this.animateWord(w, ms, dt)) busy = true;
+    for (let i = 0; i < row.words.length; i++) if (this.animateWord(row.words[i], ms, dt)) busy = true;
     return busy;
   }
 
@@ -995,6 +1012,26 @@ export class SpicyScene {
 
   // ── Drawing ─────────────────────────────────────────────────────────────────────
 
+  /**
+   * Lets go of this scene's own Skia objects (paints, blurs, gradients) when the screen closes,
+   * instead of when the garbage collector gets round to them: it can't see their native memory,
+   * so after the lyrics screen closed the app could sit hundreds of MB higher (2026-12 logs).
+   * Pictures already drawn keep their own copies. Fonts and avatars belong to others.
+   */
+  dispose() {
+    this.sweep?.dispose();
+    this.sweep = null;
+    this.fade?.shader.dispose();
+    this.fade?.paint.dispose();
+    this.fade = null;
+    for (const mf of this.blurCache.values()) mf.dispose();
+    this.blurCache.clear();
+    this.paint.dispose();
+    this.glowPaint.dispose();
+    this.imagePaint.dispose();
+    this.images.clear();
+  }
+
   draw(canvas: SkCanvas) {
     const { fadeBottom } = this.layout;
     // The top fade grows in only as lines scroll up under the header, so the first line
@@ -1082,7 +1119,8 @@ export class SpicyScene {
     const s = this.settings;
     const mf = lit ? null : this.maskFor(row.blur);
 
-    for (const w of row.words) {
+    for (let wi = 0; wi < row.words.length; wi++) {
+      const w = row.words[wi];
       const lineTop = top + w.line * row.lineHeight;
       const baseY = lineTop + row.baseline;
       const cx = w.origin === 'left' ? w.x : w.origin === 'right' ? w.x + w.w : w.x + w.w / 2;
@@ -1133,7 +1171,9 @@ export class SpicyScene {
     const s = this.settings;
     const op = row.opacity;
     const lineTop = baseY - row.baseline;
-    for (const L of w.letters!) {
+    const letters = w.letters!;
+    for (let li = 0; li < letters.length; li++) {
+      const L = letters[li];
       const x = w.x + L.x;
       const cx = x + L.w / 2;
       const cy = lineTop + row.lineHeight / 2;
@@ -1161,12 +1201,21 @@ export class SpicyScene {
     const to = from + (w * this.settings.sweepBand) / 100;
     this.paint.setColor(this.white);
     this.paint.setAlphaf(1);
-    // Fully sung: one flat colour, no gradient to build.
+    // Fully sung, or the sweep hasn't reached it yet: one flat colour, no gradient to build.
+    // (Before, every letter of the word being sung got a new gradient each frame.)
     if (gp >= 100) {
       this.setWhite(this.paint, sungA);
       return;
     }
-    this.setSweep({ x: from, y: 0 }, { x: Math.max(to, from + 0.01), y: 0 }, sungA, unsungA);
+    if (to <= x) {
+      this.setWhite(this.paint, unsungA);
+      return;
+    }
+    this.p0.x = from;
+    this.p0.y = 0;
+    this.p1.x = Math.max(to, from + 0.01);
+    this.p1.y = 0;
+    this.setSweep(this.p0, this.p1, sungA, unsungA);
   }
 
   /** Puts a two-stop gradient of the lyrics colour (a → b alpha) on the main paint. */
@@ -1174,7 +1223,7 @@ export class SpicyScene {
     const [r, g, bl] = this.rgb;
     this.stopA[0] = r; this.stopA[1] = g; this.stopA[2] = bl; this.stopA[3] = Math.max(0, Math.min(1, a));
     this.stopB[0] = r; this.stopB[1] = g; this.stopB[2] = bl; this.stopB[3] = Math.max(0, Math.min(1, b));
-    const shader = Skia.Shader.MakeLinearGradient(p0, p1, [this.stopA, this.stopB], null, TileMode.Clamp);
+    const shader = Skia.Shader.MakeLinearGradient(p0, p1, this.stops, null, TileMode.Clamp);
     this.paint.setShader(shader);
     this.sweep?.dispose();
     this.sweep = shader;
@@ -1194,7 +1243,7 @@ export class SpicyScene {
     if (ga > 0.004) {
       this.setWhite(this.glowPaint, ga * op);
       this.glowPaint.setMaskFilter(this.maskFor(4 + 8 * g));
-      row.lines.forEach((l, i) => this.drawRuns(canvas, l.runs, l.x, top + i * row.lineHeight + row.baseline, this.glowPaint));
+      this.drawLines(canvas, row, top, this.glowPaint);
     }
     // Top→bottom sweep across the whole (possibly wrapped) line.
     const from = top + (row.height * row.gp) / 100;
@@ -1202,21 +1251,24 @@ export class SpicyScene {
     this.paint.setColor(this.white);
     this.paint.setAlphaf(1);
     this.paint.setMaskFilter(null);
-    this.setSweep({ x: 0, y: from }, { x: 0, y: Math.max(to, from + 0.01) }, SUNG * op, LINE_UNSUNG * op);
-    row.lines.forEach((l, i) => this.drawRuns(canvas, l.runs, l.x, top + i * row.lineHeight + row.baseline, this.paint));
+    this.p0.x = 0;
+    this.p0.y = from;
+    this.p1.x = 0;
+    this.p1.y = Math.max(to, from + 0.01);
+    this.setSweep(this.p0, this.p1, SUNG * op, LINE_UNSUNG * op);
+    this.drawLines(canvas, row, top, this.paint);
     this.paint.setShader(null);
   }
 
   private drawPlainText(canvas: SkCanvas, row: Row, top: number, alpha: number, blur: number) {
     this.setWhite(this.paint, alpha);
     this.paint.setMaskFilter(this.maskFor(blur));
-    row.lines.forEach((l, i) => this.drawRuns(canvas, l.runs, l.x, top + i * row.lineHeight + row.baseline, this.paint));
+    this.drawLines(canvas, row, top, this.paint);
     this.paint.setMaskFilter(null);
   }
 
   private dotMetrics() {
-    const em = 13; // the web mod's fixed 1.5rem, scaled down for a phone (smaller on request)
-    return { em, size: em * 0.8, gap: em * 0.7, height: em * 0.8 + em * 0.3 + 2 * em * 0.47 };
+    return DOT_METRICS;
   }
 
   private dotsVisibility() {
@@ -1252,6 +1304,10 @@ export class SpicyScene {
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────────
+
+/** The interlude dots' sizes: the web mod's fixed 1.5rem, scaled down for a phone (smaller on request). */
+const DOT_EM = 13;
+const DOT_METRICS = { em: DOT_EM, size: DOT_EM * 0.8, gap: DOT_EM * 0.7, height: DOT_EM * 0.8 + DOT_EM * 0.3 + 2 * DOT_EM * 0.47 };
 
 function mover(startMs: number, endMs: number, scale: number, lift: number): Mover {
   return {

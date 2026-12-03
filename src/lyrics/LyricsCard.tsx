@@ -1,11 +1,13 @@
 import { Ionicons } from '@/ui/Icon';
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import type { BaseItem } from '@/api/jellyfin';
 import { useAuth } from '@/auth/store';
+import { useAppActive } from '@/lib/appActive';
+import { engine } from '@/player/engine';
 import { blurhashAverage } from '@/lib/blurhash';
 import { tileColor } from '@/lib/color';
 import { creditLine, useLyrics } from '@/lyrics/fetch';
@@ -21,7 +23,7 @@ const CARD_HEIGHT = 340;
  * being sung (sung lines white, upcoming lines dark), easing along as the song plays. Tap it
  * for the full lyrics screen. Renders nothing for songs without lyrics.
  */
-export function LyricsCard({ track, positionSec }: { track: BaseItem; positionSec: number }) {
+export function LyricsCard({ track, on = true }: { track: BaseItem; on?: boolean }) {
   const timing = useLyricsOffset(track.Id);
   const t = useTheme();
   const styles = useStyles();
@@ -31,12 +33,10 @@ export function LyricsCard({ track, positionSec }: { track: BaseItem; positionSe
   const lineY = useRef<number[]>([]);
   const offset = useSharedValue(0);
 
-  const lines = lyrics?.lines.filter((l) => l.text.trim()) ?? [];
+  const lines = useMemo(() => lyrics?.lines.filter((l) => l.text.trim()) ?? [], [lyrics]);
   const synced = !!lyrics?.isSynced;
   // The song's lyrics timing offset (Lyrics → timing), so the card matches the lyrics screen.
-  const nowMs = positionSec * 1000 - timing;
-  let current = -1;
-  if (synced) for (let i = 0; i < lines.length && lines[i].startMs <= nowMs; i++) current = i;
+  const current = useCurrentLine(synced ? lines : null, timing, on);
 
   // Keep one sung line above the current one in view.
   useEffect(() => {
@@ -83,6 +83,31 @@ export function LyricsCard({ track, positionSec }: { track: BaseItem; positionSe
       ) : null}
     </Pressable>
   );
+}
+
+/**
+ * The line being sung (-1 before the first). It checks the position four times a second but
+ * redraws the card only when the line changes (redrawing every line of the card at every check
+ * kept native memory growing while the player was open; 2026-12 performance logs).
+ */
+function useCurrentLine(lines: { startMs: number }[] | null, offsetMs: number, on: boolean): number {
+  const lineAt = (ms: number) => {
+    let at = -1;
+    if (lines) for (let i = 0; i < lines.length && lines[i].startMs <= ms; i++) at = i;
+    return at;
+  };
+  const [current, setCurrent] = useState(() => lineAt(engine.getProgress().position * 1000 - offsetMs));
+  const active = useAppActive();
+  useEffect(() => {
+    const check = () => setCurrent(lineAt(engine.getProgress().position * 1000 - offsetMs));
+    check();
+    if (!active || !on || !lines) return;
+    const id = setInterval(check, 250);
+    return () => clearInterval(id);
+    // lineAt only reads `lines`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, offsetMs, active, on]);
+  return current;
 }
 
 const useStyles = makeStyles((t) => ({

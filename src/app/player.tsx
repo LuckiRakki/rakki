@@ -15,10 +15,9 @@ import { CreditsCard } from '@/player/CreditsCard';
 import { VisualizerCard } from '@/player/VisualizerCard';
 import { SwipeCover } from '@/player/SwipeCover';
 import { PlayButton } from '@/player/PlayButton';
-import { SeekBar } from '@/player/SeekBar';
+import { EngineSeekBar } from '@/player/SeekBar';
 import { useRemoteTarget } from '@/player/remoteTarget';
 import { usePlayer, type QueueSource } from '@/player/store';
-import { useProgress } from '@/player/useProgress';
 import { ArtistLinks } from '@/ui/ArtistLinks';
 import { Marquee } from '@/ui/Marquee';
 import { openAlbum } from '@/ui/nav';
@@ -71,9 +70,9 @@ function LocalPlayer() {
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
   const error = usePlayer((s) => s.error);
-  // Only while it's the screen on top (the queue and the lyrics open over it).
+  // Only while it's the screen on top (the queue and the lyrics open over it). The play bar and
+  // the lyrics card follow the song on their own, so this screen doesn't redraw as it plays.
   const focused = useIsFocused();
-  const { position, duration } = useProgress(250, focused);
   // A radio station: live, so no seeking, skipping, liking or queue.
   const stationId = track?.Radio?.stationId;
   const onAir = useOnAir((s) => (stationId ? s.byStation[stationId] : undefined));
@@ -186,7 +185,7 @@ function LocalPlayer() {
               </View>
             ) : (
               <View style={{ paddingHorizontal: 6 }}>
-                <SeekBar position={position} duration={duration} onSeek={(s) => p().seek(s)} />
+                <EngineSeekBar on={focused} />
               </View>
             )}
 
@@ -230,7 +229,7 @@ function LocalPlayer() {
             <RadioCard stationId={stationId} />
           ) : (
             <>
-              {t.appearance.lyricsCard ? <LyricsCard track={track} positionSec={position} /> : null}
+              {t.appearance.lyricsCard ? <LyricsCard track={track} on={focused} /> : null}
               {noLyrics && t.appearance.noLyricsVisualizer ? <VisualizerCard /> : null}
               <CreditsCard track={track} />
             </>

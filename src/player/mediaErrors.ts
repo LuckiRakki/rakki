@@ -112,6 +112,21 @@ export function decodeMediaError(message: string): MediaErrorInfo | null {
   };
 }
 
+/** Errors that mean the server couldn't be reached at all (not a problem with the song). */
+const NETWORK_CODES = new Set([-1001, -1003, -1004, -1005, -1009, -1018, -1020, -12645, -12667, -12889, -16839]);
+/** iOS often sends only the sentence, with no domain or code ("Could not connect to the server."). */
+const NETWORK_TEXT =
+  /could not connect to the server|internet connection appears to be offline|network connection was lost|request timed out|hostname could not be found|not connected to the internet/i;
+
+/**
+ * The song failed because the server couldn't be reached. Every song after it would fail the
+ * same way: on 2026-11-29 a launch with no connection skipped 262 songs in 30 seconds.
+ */
+export function isNetworkFailure(message: string, info: MediaErrorInfo | null = decodeMediaError(message)): boolean {
+  if (info && NETWORK_CODES.has(info.code)) return true;
+  return NETWORK_TEXT.test(message);
+}
+
 /** A readable error line: what went wrong, then the domain, code and four letters to look up. */
 export function describeMediaError(message: string, title?: string): string {
   const info = decodeMediaError(message);
