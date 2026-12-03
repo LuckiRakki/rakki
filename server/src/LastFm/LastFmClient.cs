@@ -6,8 +6,8 @@
 //
 // Since 2026-12-01 Last.fm only answers keys whose owner has Last.fm Pro (HTTP 403, error 33).
 // When Last.fm refuses (or there's no key) nothing throws: an answer comes from the cache however
-// old it is (answers are kept a year for this), else it's empty, and the mixes go by your genres
-// and plays. Last.fm is asked again 6 hours later, so a key that gets Pro works again by itself.
+// old it is, else it's empty, and the mixes go by your genres and plays. (Old answers only leave
+// the file when new ones are saved, so while Last.fm refuses, the saved ones all stay.) Last.fm is asked again 6 hours later, so a key that gets Pro works again by itself.
 
 using System;
 using System.Collections.Generic;
@@ -53,8 +53,6 @@ namespace Jellyfin.Plugin.Rakki.LastFm
     {
         private const string Api = "https://ws.audioscrobbler.com/2.0/";
         private static readonly TimeSpan Keep = TimeSpan.FromDays(30);
-        /// <summary>How long old answers stay on disk, for when Last.fm refuses the key.</summary>
-        private static readonly TimeSpan KeepStale = TimeSpan.FromDays(365);
         private static readonly TimeSpan RefusedFor = TimeSpan.FromHours(6);
         private static readonly TimeSpan Gap  = TimeSpan.FromMilliseconds(250);
 
@@ -137,7 +135,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
             lock (_lock)
             {
                 if (_cache == null || _unsaved == 0) return;
-                var cutoff = DateTime.UtcNow - KeepStale;
+                var cutoff = DateTime.UtcNow - Keep;
                 var keep = _cache.Where(kv => kv.Value.At > cutoff).ToDictionary(kv => kv.Key, kv => kv.Value);
                 var tmp = CachePath + ".tmp";
                 File.WriteAllText(tmp, JsonSerializer.Serialize(keep));
