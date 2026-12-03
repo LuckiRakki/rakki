@@ -17,6 +17,7 @@ import { useTheme } from '@/ui/theme';
 import { useBackgroundNow, useInBackground } from '@/lib/appActive';
 import { SONG_FADE_MS } from '@/ui/FadeColor';
 import { Kawarp, KAWARP_DIM } from '@/spicy/Kawarp';
+import { usePlayer } from '@/player/store';
 
 /** How often Kawarp moves: the flow is slow, so 12 a second looks the same as 60 and redraws less. */
 const MOVES_PER_SECOND = 12;
@@ -26,15 +27,30 @@ const MOVES_PER_SECOND = 12;
  * (which iOS pauses in the background) 12 times a second, and not at all while another screen
  * covers this one. `motion` scales the speed; 0 keeps it still. Also the Now Playing and music
  * video screens' Moving background. `fade` crossfades a new cover in over that many
- * milliseconds; `blur` scales how soft the colours are.
+ * milliseconds; `blur` scales how soft the colours are. `followMusic` holds it still while the
+ * music is paused, like the desktop and the app backdrop (the player otherwise kept redrawing at
+ * 30-45% CPU with nothing playing; 2026-12 performance logs).
  */
-export function FlowingCover({ uri, motion, fade, blur }: { uri?: string; motion: number; fade?: number; blur?: number }) {
+export function FlowingCover({
+  uri,
+  motion,
+  fade,
+  blur,
+  followMusic = false,
+}: {
+  uri?: string;
+  motion: number;
+  fade?: number;
+  blur?: number;
+  followMusic?: boolean;
+}) {
   const clock = useSharedValue(0);
   const lastMove = useSharedValue(0);
   const focused = useIsFocused();
   const away = useInBackground();
   const hidden = useBackgroundNow();
-  const running = motion > 0 && focused && !!uri && !hidden;
+  const playing = usePlayer((s) => s.playing);
+  const running = motion > 0 && focused && !!uri && !hidden && (playing || !followMusic);
 
   // Seconds of motion so far (scaled by `motion`), advanced in steps.
   useFrameCallback((frame) => {
@@ -90,7 +106,7 @@ export function SpicyBackdrop({ uri }: { uri?: string }) {
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0b0b0b', overflow: 'hidden' }]} pointerEvents="none">
-      <FlowingCover uri={uri} motion={still ? 0 : motion} fade={SONG_FADE_MS} blur={blur} />
+      <FlowingCover uri={uri} motion={still ? 0 : motion} fade={SONG_FADE_MS} blur={blur} followMusic />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: KAWARP_DIM }]} />
       {/* Brightness pulse, like the web mod's backdrop glow. */}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }, breathe]} />

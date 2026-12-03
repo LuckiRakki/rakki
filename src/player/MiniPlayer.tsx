@@ -1,9 +1,9 @@
 import { Ionicons } from '@/ui/Icon';
-import { router, usePathname } from 'expo-router';
+import { router, useIsFocused, usePathname } from 'expo-router';
 import { lazy, Suspense } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { useInBackground } from '@/lib/appActive';
 import { tick } from '@/lib/haptics';
@@ -13,7 +13,7 @@ import { artistLine } from '@/lib/items';
 import { useRemoteProgress, useRemoteTarget } from '@/player/remoteTarget';
 import { usePlayer } from '@/player/store';
 import type { RakkiDevice } from '@/remote/devices';
-import { useProgress } from '@/player/useProgress';
+import { useProgressFill } from '@/player/useProgress';
 import { Artwork } from '@/ui/Artwork';
 import { Marquee } from '@/ui/Marquee';
 import { Glass } from '@/ui/Glass';
@@ -38,7 +38,10 @@ export function MiniPlayer() {
   const playing = usePlayer((s) => s.playing);
   const buffering = usePlayer((s) => s.buffering);
   const client = useAuth((s) => s.client);
-  const { position, duration } = useProgress(500);
+  // Covered by the player, lyrics or another full screen: the bar and the little bars hold still
+  // (they kept the screen underneath redrawing; 2026-12 performance logs).
+  const shown = useIsFocused();
+  const fill = useProgressFill(shown && t.appearance.miniProgress);
   const video = useVideoSession((s) => s.video);
   const pathname = usePathname();
   const target = useRemoteTarget((s) => s.target);
@@ -57,8 +60,6 @@ export function MiniPlayer() {
   // Tinted: the art's colour (toned by Art tint). Solid: a plain surface. Glass: frosted blur.
   const background =
     style === 'tinted' ? t.tint(artColor(client?.blurhash(track), t.colors.surface3)) : style === 'solid' ? t.colors.surface2 : 'transparent';
-  const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
-
   const swipes = Gesture.Race(
     Gesture.Fling()
       .direction(Directions.UP)
@@ -93,7 +94,7 @@ export function MiniPlayer() {
           </View>
           {miniVisualizer ? (
             <View style={styles.viz}>
-              <Visualizer bars={4} width={16} height={14} color={t.colors.text} />
+              <Visualizer bars={4} width={16} height={14} color={t.colors.text} on={shown} />
             </View>
           ) : null}
           <Pressable
@@ -122,7 +123,7 @@ export function MiniPlayer() {
           )}
           {miniProgress ? (
             <View style={styles.track}>
-              <View style={[styles.fill, { width: `${pct}%` }]} />
+              <MiniFill fill={fill} style={styles.fill} />
             </View>
           ) : null}
         </Pressable>
@@ -205,6 +206,12 @@ function RemoteMini({ target }: { target: RakkiDevice }) {
       </GestureDetector>
     </View>
   );
+}
+
+/** The thin progress line, stretched on the UI thread. */
+function MiniFill({ fill, style }: { fill: SharedValue<number>; style: object }) {
+  const grow = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
+  return <Animated.View style={[style, { width: '100%', transformOrigin: 'left' }, grow]} />;
 }
 
 const useStyles = makeStyles((t) => ({

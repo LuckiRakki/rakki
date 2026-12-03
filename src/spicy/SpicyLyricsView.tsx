@@ -142,6 +142,14 @@ export function SpicyLyricsView({
     };
   }, [scene, active, size.w, size.h, nowMs, durationMs, picture]);
 
+  // A scene replaced (new size, settings or song) or the screen closing: free its Skia objects.
+  // Only this thread's recording uses them (the drawing loop above has stopped by now), and the
+  // pictures on screen hold their own copies.
+  useEffect(() => {
+    if (!scene) return;
+    return () => scene.dispose();
+  }, [scene]);
+
   // Credits' profile pictures: loaded once per URL, handed to each new scene.
   useEffect(() => {
     if (!scene) return;

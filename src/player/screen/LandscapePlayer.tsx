@@ -22,9 +22,8 @@ import { pickLyrics } from '@/lyrics/LyricsStage';
 import { useLyricsOffset } from '@/lyrics/offset';
 import { RegularLyricsView } from '@/lyrics/RegularLyricsView';
 import { PlayButton } from '@/player/PlayButton';
-import { SeekBar } from '@/player/SeekBar';
+import { EngineSeekBar } from '@/player/SeekBar';
 import { usePlayer } from '@/player/store';
-import { useProgress } from '@/player/useProgress';
 import { useSettings } from '@/settings/store';
 import { SpicyBackdrop } from '@/spicy/Backdrop';
 import { SpicyLyrics } from '@/spicy/SpicyLyrics';
@@ -200,8 +199,7 @@ export function LandscapePlayer({ track }: { track: BaseItem }) {
 
 /** Its own component, so the lyrics don't re-render with the clock. */
 function Progress() {
-  const { position, duration } = useProgress(500);
-  return <SeekBar size="small" position={position} duration={duration} onSeek={(s) => usePlayer.getState().seek(s)} />;
+  return <EngineSeekBar size="small" />;
 }
 
 const useStyles = makeStyles((t) => ({

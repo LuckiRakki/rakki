@@ -17,7 +17,7 @@ import { useAuth } from '@/auth/store';
 import { isOffline } from '@/lib/online';
 import { readPref, writePref } from '@/lib/prefs';
 import { appVersion, buildStamp } from '@/lib/updates';
-import { notePerf, takeApiBytes, takeDownloadBytes, takePerfEvents } from '@/perf/events';
+import { notePerf, takeApiBytes, takeApiTop, takeDownloadBytes, takePerfEvents } from '@/perf/events';
 import { summarize, type Sample } from '@/perf/summary';
 import { radioPlaying, usePlayer } from '@/player/store';
 import { useSettings } from '@/settings/store';
@@ -123,6 +123,7 @@ async function sample() {
     // Songs that finished streaming since the last sample, with what each pulled off the network.
     const streamed = RakkiAudio?.takeStreamedBytes?.() ?? [];
     const [lag, hw, net] = await Promise.all([jsDelay(), hardware(now), Network.getNetworkStateAsync().catch(() => null)]);
+    const apiBytes = takeApiBytes();
     const row: Sample & Record<string, unknown> = {
       k: 's',
       t: now,
@@ -132,7 +133,8 @@ async function sample() {
       net: net?.type ? String(net.type).toLowerCase() : undefined,
       lag,
       late,
-      apiKB: Math.round(takeApiBytes() / 102.4) / 10,
+      apiKB: Math.round(apiBytes / 102.4) / 10,
+      apiTop: takeApiTop(apiBytes),
       dlKB: Math.round(takeDownloadBytes() / 1024),
       streamKB: streamed.length ? Math.round(streamed.reduce((n, x) => n + x.bytes, 0) / 1024) : undefined,
       songs: streamed.length || undefined,
