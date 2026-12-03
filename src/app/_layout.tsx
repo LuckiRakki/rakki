@@ -3,12 +3,13 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/api/queries';
-import { FONT_FILES } from '@/appearance/fonts';
+import { launchFonts } from '@/appearance/fonts';
+import { useAppearance } from '@/appearance/store';
 import { useAuth } from '@/auth/store';
 import { watchServer } from '@/lib/online';
 import { checkForUpdate } from '@/lib/updates';
@@ -109,7 +110,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ ...FONT_FILES, ...ICON_FONT });
+  // Only the font you use (and Figtree) at launch; the rest load when you look at them (Settings → Look → Font).
+  const [fonts] = useState(() => ({ ...launchFonts(useAppearance.getState().font), ...ICON_FONT }));
+  const [fontsLoaded] = useFonts(fonts);
   const status = useAuth((s) => s.status);
   const signedIn = useAuth((s) => s.session !== null);
 
@@ -237,6 +240,7 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
                 <Stack.Screen name="customize" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="lyrics-style" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="themes" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="fonts" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="add-account" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="add-station" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="edit-station" options={{ presentation: 'modal' }} />

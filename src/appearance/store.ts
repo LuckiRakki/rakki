@@ -4,7 +4,7 @@
 // new keys fall back to their defaults, so updates never wipe your choices.
 import { create } from 'zustand';
 
-import type { FontKey } from '@/appearance/fonts';
+import { DEFAULT_FONT, isFontKey, type FontKey } from '@/appearance/fontList';
 import { DESKTOP_LINE, normalizeVisualizer, type VisualizerLook } from '@/appearance/visualizer';
 import { readPref, writePref } from '@/lib/prefs';
 
@@ -148,6 +148,8 @@ export function normalizeAppearance(input: Partial<Appearance>): Appearance {
   }
   // An object: keep what's saved, fill in what an older version didn't have.
   merged.visualizer = normalizeVisualizer(input.visualizer);
+  // A font this version doesn't have (an import from a newer one) falls back to the default.
+  if (!isFontKey(merged.font)) merged.font = DEFAULT_FONT;
   const known = new Set(SHELVES.map((s) => s.id));
   const order = merged.homeOrder.filter((id) => known.has(id));
   for (const s of SHELVES) if (!order.includes(s.id)) order.push(s.id);

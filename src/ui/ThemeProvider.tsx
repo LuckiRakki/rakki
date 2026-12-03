@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
+import { DEFAULT_FONT, isFontReady, loadFont, useLoadedFonts } from '@/appearance/fonts';
 import { useLucidAccent } from '@/appearance/lucid';
 import { APPEARANCE_DEFAULTS, useAppearance, type Appearance } from '@/appearance/store';
 import { useThemeColors } from '@/appearance/themes';
@@ -25,6 +26,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const accent = lucid ?? appearance.accent;
   const themeColors = useThemeColors();
   const [systemReduceMotion, setSystemReduceMotion] = useState(false);
+  // The font you picked once its files are in (a preset or an import can pick one that isn't yet);
+  // Figtree, always loaded, until then, so no text ever draws in a font that isn't there.
+  // (Asked through the store, so it's asked again whenever a font finishes loading.)
+  const fontReady = useLoadedFonts(() => isFontReady(appearance.font));
+  const shown = fontReady ? appearance.font : DEFAULT_FONT;
+  useEffect(() => {
+    if (!fontReady) loadFont(appearance.font).catch(() => {});
+  }, [appearance.font, fontReady]);
 
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setSystemReduceMotion);
@@ -33,8 +42,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const theme = useMemo(
-    () => buildTheme({ ...appearance, accent }, { systemReduceMotion, theme: themeColors }),
-    [appearance, accent, systemReduceMotion, themeColors],
+    () => buildTheme({ ...appearance, accent, font: shown }, { systemReduceMotion, theme: themeColors }),
+    [appearance, accent, shown, systemReduceMotion, themeColors],
   );
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 }

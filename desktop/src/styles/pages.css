@@ -36,7 +36,8 @@
 .quick { display: flex; align-items: center; gap: 14px; height: 64px; border-radius: var(--radius-art); background: rgba(255, 255, 255, 0.1); overflow: hidden; font-weight: 700; text-align: left; transition: background 0.15s; }
 .quick:hover { background: rgba(255, 255, 255, 0.18); }
 .quick .quick-art { width: 64px; height: 64px; flex: none; border-radius: 0; }
-.quick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 10px; }
+/* Only the tile's name: the Liked Songs heart is a span too, and this clipped its left side. */
+.quick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 10px; }
 
 /* Shelves and grids */
 .shelf { margin-bottom: 32px; }
@@ -235,6 +236,21 @@
 .swatch:hover { transform: scale(1.1); }
 .swatch.on { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--text); }
 .hex .field { width: 120px; height: var(--control-sm); }
+/* Settings > Look > Font (settings/FontPicker.tsx): a tile per font, drawn in that font. Their text
+   shows once the fonts are in (.ready), so no tile flashes another font first. */
+.font-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 8px; margin-top: 4px; }
+.font-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; height: 112px; padding: 12px 14px; border-radius: var(--radius-sm); border: 2px solid transparent; background: var(--row, rgba(255, 255, 255, 0.06)); text-align: left; transition: background 0.15s, border-color 0.15s; }
+.font-tile:hover { background: rgba(255, 255, 255, 0.1); }
+.font-tile[aria-checked='true'] { border-color: var(--accent); }
+.font-tile > .font-aa, .font-tile > .font-name, .font-tile > .font-note { opacity: 0; transition: opacity 0.26s var(--ease-out); }
+.font-grid.ready .font-tile > .font-aa, .font-grid.ready .font-tile > .font-name, .font-grid.ready .font-tile > .font-note { opacity: 1; }
+.font-aa { font-size: 30px; font-weight: 700; line-height: 1.15; margin-bottom: auto; }
+.font-name, .font-note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.font-name { font-size: 14px; font-weight: 700; }
+.font-note { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.font-check { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.font-own { display: flex; align-items: center; gap: 8px; }
+.font-own .field { width: 220px; height: var(--control-sm); }
 .row-form { display: flex; gap: 10px; }
 .row-form .field { flex: 1; height: var(--control); }
 .theme-row .iconbtn { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text-3); }

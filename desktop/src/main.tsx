@@ -1,5 +1,17 @@
+// The fonts in Settings → Look (the same list as the phone, @/appearance/fontList). Only CSS here:
+// a font's files load the first time something is drawn in it.
+import '@fontsource-variable/atkinson-hyperlegible-next';
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/figtree';
+import '@fontsource-variable/geist';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/nunito';
+import '@fontsource-variable/outfit';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/sora';
+import '@fontsource-variable/space-grotesk';
 import './styles/index.css';
 
 import { QueryClientProvider } from '@tanstack/react-query';

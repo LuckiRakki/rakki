@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FONTS, type FontKey } from '@/appearance/fonts';
+import { fontInfo } from '@/appearance/fontList';
 import { PRESETS, presetValues, sectionDefaults, SWATCHES, type SectionId } from '@/appearance/presets';
 import {
   currentAppearance,
@@ -193,23 +193,16 @@ export default function CustomizeScreen() {
         </Section>
 
         <Section title="Text" id="type">
-          {(Object.keys(FONTS) as FontKey[]).map((k) => (
-            <Pressable
-              key={k}
-              onPress={() => {
-                tick();
-                set('font', k);
-              }}
-              style={styles.fontRow}>
-              <View style={{ flex: 1 }}>
-                <T style={{ fontFamily: FONTS[k].faces.bold, fontSize: t.size(17), color: t.colors.text }}>{FONTS[k].label}</T>
-                <T variant="caption" style={{ fontFamily: FONTS[k].faces.regular }}>
-                  {FONTS[k].note}
-                </T>
-              </View>
-              {a.font === k ? <Ionicons name="checkmark" size={22} color={t.colors.accentText} /> : null}
-            </Pressable>
-          ))}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/fonts')}
+            style={({ pressed }) => [styles.fontRow, pressed && { opacity: 0.7 }]}>
+            <View style={{ flex: 1 }}>
+              <T variant="bodyStrong">Font</T>
+              <T variant="caption">{fontInfo(a.font).label}</T>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.colors.textMuted} />
+          </Pressable>
           <Field label="Text Size" value={`${Math.round(a.textScale * 100)}%`}>
             <Slider value={a.textScale} min={0.85} max={1.4} step={0.05} onChange={(v) => set('textScale', v)} />
           </Field>

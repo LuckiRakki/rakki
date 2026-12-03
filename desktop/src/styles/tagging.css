@@ -56,7 +56,7 @@ span.tg-flex:empty { flex: 1; }
 .tg-badge.ok { background: rgba(80, 200, 120, 0.14); color: #7fdc9f; }
 .tg-badge.off { opacity: 0.7; }
 .tg-banner { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--text); font-size: 13px; line-height: 1.4; }
-.tg-banner > span { flex: 1; }
+.tg-banner > span:not(.ico) { flex: 1; }
 .tg-banner.small { font-size: 12px; }
 .tg-banner .secondary.small { flex: none; }
 .tg-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
