@@ -11,6 +11,7 @@ import { T } from '@/ui/T';
 import { makeStyles, useTheme } from '@/ui/theme';
 
 const GET_KEY_URL = 'https://www.last.fm/api/account/create';
+const LEARN_MORE_URL = 'https://github.com/LuckiRakki/rakki/blob/main/docs/WORLDWIDE_DATA.md';
 
 const SOURCES: { value: WorldSource; label: string }[] = [
   { value: 'listenbrainz', label: SOURCE_NAMES.listenbrainz },
@@ -65,10 +66,14 @@ export function LastfmSettings() {
       <View style={styles.card}>
         <T variant="bodyStrong">Source</T>
         <T variant="caption" style={{ fontSize: t.size(12), marginTop: 2, marginBottom: t.space.md }}>
-          Worldwide plays for artists&apos; popular songs and on album pages, and similar artists
-          for the smart queue. ListenBrainz is free and needs nothing. Last.fm needs your own key,
-          and since December 2026 Last.fm only answers keys whose owner has Last.fm Pro. The one
-          you pick answers first; the other fills in when it can&apos;t.
+          Last.fm needs a Pro account since December 2026, so ListenBrainz is now the default.{' '}
+          <T
+            variant="caption"
+            accessibilityRole="link"
+            onPress={() => void WebBrowser.openBrowserAsync(LEARN_MORE_URL)}
+            style={{ fontSize: t.size(12), color: t.colors.accentText, fontFamily: t.fonts.semibold }}>
+            Learn More
+          </T>
         </T>
         <Segmented options={SOURCES} value={source} onChange={(v) => useSettings.getState().set('worldSource', v)} />
         <Toggle
@@ -79,10 +84,6 @@ export function LastfmSettings() {
         />
         <T variant="bodyStrong" style={{ marginTop: t.space.lg }}>
           Last.fm API Key
-        </T>
-        <T variant="caption" style={{ fontSize: t.size(12), marginTop: 2 }}>
-          Optional. If your server has the Rakki plugin, it gets the key too (for Daily Mixes), and
-          a key already there fills in here.
         </T>
         <TextInput
           value={key}

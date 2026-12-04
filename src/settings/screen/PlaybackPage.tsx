@@ -17,6 +17,7 @@ export function PlaybackPage() {
   const cellular = useSettings((s) => s.cellularBitrate);
   const normalize = useSettings((s) => s.normalize);
   const autoplay = useSettings((s) => s.autoplay);
+  const countRadio = useSettings((s) => s.countRadio);
   const scrollTitles = useSettings((s) => s.scrollTitles);
   const videoAutoplay = useSettings((s) => s.videoAutoplay);
   const videoQueueSize = useSettings((s) => s.videoQueueSize);
@@ -43,6 +44,12 @@ export function PlaybackPage() {
           onChange={(v) => useSettings.getState().set('normalize', v)}
         />
         <Toggle label="Autoplay" detail="When your queue ends, keep going with similar songs" value={autoplay} onChange={(v) => useSettings.getState().set('autoplay', v)} />
+        <Toggle
+          label="Count Radio Plays"
+          detail="Songs you hear on a SUB/WAVE station that are in your library count in History and Stats and get scrobbled, and radio time adds up in Stats"
+          value={countRadio}
+          onChange={(v) => useSettings.getState().set('countRadio', v)}
+        />
         <Toggle
           label="Scroll Long Titles"
           detail="Song titles too long to fit slide along now and then. Off: they're cut off"

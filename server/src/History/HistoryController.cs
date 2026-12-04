@@ -4,6 +4,8 @@
 // - GET /Rakki/Stats?days=7&tz=-300: plays, minutes, songs and artists in the last `days` days
 //   (0 = all time), minutes per day (in your time zone, `tz` minutes from UTC), and your top
 //   artists, albums and songs.
+// - POST /Rakki/Radio/Listened?seconds=N (0.6.2): time heard on any radio station, sent by the apps
+//   every few minutes; Stats adds it up as RadioMinutes.
 // Only the signed-in user's own plays are ever read.
 
 using System;
@@ -30,6 +32,8 @@ namespace Jellyfin.Plugin.Rakki.HistoryApi
         public int Seconds { get; set; }
         public string Device { get; set; } = string.Empty;
         public string App { get; set; } = string.Empty;
+        /// <summary>Heard on a radio station (0.6.2).</summary>
+        public bool Radio { get; set; }
     }
 
     public sealed class TopEntry
@@ -60,6 +64,8 @@ namespace Jellyfin.Plugin.Rakki.HistoryApi
         /// <summary>Days in a row with a play, up to today (or yesterday, before today's first play).</summary>
         public int Streak { get; set; }
         public int BestStreak { get; set; }
+        /// <summary>Minutes heard on any radio station in the range (0.6.2).</summary>
+        public int RadioMinutes { get; set; }
         public List<DayEntry> PerDay { get; set; } = new();
         public List<TopEntry> TopArtists { get; set; } = new();
         public List<TopEntry> TopAlbums { get; set; } = new();
@@ -112,9 +118,19 @@ namespace Jellyfin.Plugin.Rakki.HistoryApi
                     Seconds = p.Sec,
                     Device = p.Dev,
                     App = p.App,
+                    Radio = p.Radio,
                 });
             }
             return page;
+        }
+
+        [HttpPost("Radio/Listened")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public ActionResult RadioListened([FromQuery] int seconds)
+        {
+            if (Caller() is not Guid user) return Unauthorized();
+            _history.AddRadio(user, seconds);
+            return NoContent();
         }
 
         [HttpGet("Stats")]
@@ -144,6 +160,8 @@ namespace Jellyfin.Plugin.Rakki.HistoryApi
                 Songs = plays.Select(p => p.Id).Distinct().Count(),
                 Since = plays.Count > 0 ? DateTime.SpecifyKind(plays[0].At, DateTimeKind.Utc) : null,
             };
+
+            result.RadioMinutes = (int)Math.Round(_history.RadioFor(user).Where(r => r.At >= from).Sum(r => r.Sec) / 60.0);
 
             if (days > 0)
             {

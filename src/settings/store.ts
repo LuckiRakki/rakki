@@ -52,6 +52,8 @@ interface Settings {
   normalize: boolean;
   /** When the queue runs out, keep going with similar songs. */
   autoplay: boolean;
+  /** Songs heard on a SUB/WAVE station that are in your library count as plays (and get scrobbled); radio time counts for Stats' Radio Minutes. */
+  countRadio: boolean;
   /** The user's own Last.fm API key (the second source of worldwide data). Empty = not set up. */
   lastfmApiKey: string;
   /** Which service answers first for worldwide data; the other fills in (lib/worldwide.ts). */
@@ -88,6 +90,7 @@ const DEFAULTS: Settings = {
   offlineMode: false,
   normalize: true,
   autoplay: true,
+  countRadio: true,
   lastfmApiKey: '',
   worldSource: 'listenbrainz',
   popularSort: 'lastfm',

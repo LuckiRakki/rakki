@@ -25,6 +25,8 @@ import { openAddToPlaylist, openMenu } from '@/ui/overlays';
 import { T } from '@/ui/T';
 import { useTheme } from '@/ui/theme';
 import { useOnAir } from '@/radio/live';
+import { likeOnAirSong } from '@/radio/like';
+import { useOnAirSong } from '@/radio/match';
 import { RadioCard } from '@/radio/RadioCard';
 import { stationWebsite, useStations } from '@/radio/stations';
 import { openStationWebsite } from '@/radio/StationViews';
@@ -80,6 +82,9 @@ function LocalPlayer() {
   const station = useStations((s) => (stationId ? s.stations.find((x) => x.id === stationId) : undefined));
   // Plain streams have no song info, so no lyrics either (SUB/WAVE stations do).
   const plainRadio = !!station && !station.apiBase;
+  // The song on air, when it's in your library: its heart likes it, long-press adds it to a playlist.
+  const radioSong = useOnAirSong(radio && !plainRadio ? onAir?.title || undefined : undefined, onAir?.artist).data ?? undefined;
+  const radioSongInPlaylist = useInAnyPlaylist(radioSong?.Id);
   const noLyrics = useNoLyrics(track);
   // Look → Now Playing → Turn for Full Screen: the player turns with the phone while it's on top;
   // leaving it stands the app upright again (lib/orientation.ts).
@@ -156,11 +161,25 @@ function LocalPlayer() {
                 />
               </View>
               {radio ? (
-                station && stationWebsite(station) ? (
-                  <Pressable hitSlop={10} onPress={() => openStationWebsite(station)} accessibilityLabel={`Open ${station.name}'s website`}>
-                    <Ionicons name="globe-outline" size={26} color={t.colors.text} />
-                  </Pressable>
-                ) : null
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space.lg }}>
+                  {station && stationWebsite(station) ? (
+                    <Pressable hitSlop={10} onPress={() => openStationWebsite(station)} accessibilityLabel={`Open ${station.name}'s website`}>
+                      <Ionicons name="globe-outline" size={26} color={t.colors.text} />
+                    </Pressable>
+                  ) : null}
+                  {radioSong ? (
+                    <HeartButton
+                      liked={radioSong.UserData?.IsFavorite ?? false}
+                      inPlaylist={radioSongInPlaylist}
+                      size={28}
+                      onToggle={(v) => void likeOnAirSong(radioSong, v)}
+                      onLongPress={() => {
+                        thud();
+                        openAddToPlaylist([radioSong], radioSong.Name);
+                      }}
+                    />
+                  ) : null}
+                </View>
               ) : (
                 <HeartButton
                   liked={favorite}

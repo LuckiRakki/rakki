@@ -131,6 +131,16 @@ function StatsBody({ stats, range }: { stats: RakkiStats; range: StatsRange }) {
         <Tile label="Artists" value={String(stats.Artists)} sub={range === 'all' ? 'All time' : RANGES.find((r) => r.value === range)?.label ?? ''} />
         <Tile label="Streak" value={`${stats.Streak} ${stats.Streak === 1 ? 'day' : 'days'}`} sub={`Best: ${stats.BestStreak}`} />
       </View>
+      {stats.RadioMinutes !== undefined ? (
+        <View style={[styles.card, styles.radioRow]} accessibilityLabel={`Radio: ${hm(stats.RadioMinutes)} on any station`}>
+          <Ionicons name="radio-outline" size={22} color={t.colors.textSecondary} />
+          <View style={{ flex: 1 }}>
+            <T style={styles.tileLabel}>Radio</T>
+            <T style={styles.tileSub}>On any station</T>
+          </View>
+          <T style={styles.tileValue}>{hm(stats.RadioMinutes)}</T>
+        </View>
+      ) : null}
 
       {stats.TopArtists.length ? (
         <Section title="Top Artists">
@@ -343,7 +353,7 @@ function HistoryTab({ bottom }: { bottom: number }) {
   );
 }
 
-const DEVICE_ICON = { phone: 'phone-portrait-outline', desktop: 'desktop-outline', web: 'globe-outline', other: 'musical-notes' } as const;
+const DEVICE_ICON = { radio: 'radio-outline', phone: 'phone-portrait-outline', desktop: 'desktop-outline', web: 'globe-outline', other: 'musical-notes' } as const;
 
 function HistoryRow({ entry }: { entry: RakkiHistoryEntry }) {
   const t = useTheme();
@@ -421,6 +431,7 @@ const useStyles = makeStyles((t) => ({
   hero: { fontFamily: t.fonts.black, fontSize: t.size(34), letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
   tiles: { flexDirection: 'row', gap: 10, marginTop: 12, marginHorizontal: t.space.lg },
   tile: { flex: 1, marginHorizontal: 0, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, gap: 4 },
+  radioRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16 },
   tileLabel: { fontFamily: t.fonts.semibold, fontSize: t.size(13), color: t.colors.textSecondary },
   tileValue: { fontFamily: t.fonts.black, fontSize: t.size(22), letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
   tileSub: { fontFamily: t.fonts.medium, fontSize: t.size(12), color: t.colors.textSecondary },

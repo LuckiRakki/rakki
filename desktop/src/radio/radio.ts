@@ -5,6 +5,7 @@
 // as the "song" (title, artist, cover), with the station as the album.
 import type { BaseItem } from '@/api/jellyfin';
 import { useStations, type Station } from '@/radio/stations';
+import { watchRadioListens } from '@/radio/listens';
 import { fetchOnAir, type OnAir } from '@/radio/subwave';
 import { usePlayer } from '~/player/store';
 
@@ -29,6 +30,8 @@ export function playStation(st: Station) {
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let watching: string | null = null;
+/** The last on-air answer for the playing station (for counting, @/radio/listens). */
+let onAirNow: { stationId: string; info: OnAir } | null = null;
 
 async function refreshOnAir(st: Station) {
   if (!st.apiBase) return;
@@ -37,6 +40,7 @@ async function refreshOnAir(st: Station) {
     const s = usePlayer.getState();
     const now = s.queue[s.index];
     if (now?.Radio?.stationId !== st.id) return;
+    onAirNow = { stationId: st.id, info: onAir };
     const next = stationItem(st, onAir);
     if (next.Name === now.Name && next.Radio?.coverUrl === now.Radio?.coverUrl) return;
     usePlayer.setState({ queue: s.queue.map((x, i) => (i === s.index ? next : x)) });
@@ -57,5 +61,20 @@ export function startRadioWatch() {
     if (!st?.apiBase) return;
     void refreshOnAir(st);
     timer = setInterval(() => void refreshOnAir(st), ON_AIR_EVERY_MS);
+  });
+  // Count what you hear: playing, not buffering, not at volume 0 (@/radio/listens).
+  watchRadioListens(() => {
+    const s = usePlayer.getState();
+    const radio = s.queue[s.index]?.Radio;
+    if (!radio) return null;
+    const live = onAirNow?.stationId === radio.stationId ? onAirNow.info : undefined;
+    return {
+      stationId: radio.stationId,
+      title: live?.title || undefined,
+      artist: live?.artist,
+      startedAtMs: live?.startedAtMs,
+      on: s.playing,
+      audible: s.playing && !s.buffering && s.volume > 0,
+    };
   });
 }

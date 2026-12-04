@@ -1,14 +1,9 @@
-// Lyrics for a SUB/WAVE station: which of your songs is on air, and where you are in it.
+// Lyrics for a SUB/WAVE station: where you are in the song on air (radio/match.ts finds it in your library).
 //
 // Icecast sends a burst of recent audio when you connect (WALT: about 22 s at 192 kbps), so
 // you hear everything that much later than the station plays it. The burst is measured once
 // per station (how much arrives at once, against the steady rate) and combined with when the
 // song started on the station and how far the player has got since the stream connected.
-import { useQuery } from '@tanstack/react-query';
-
-import type { BaseItem } from '@/api/jellyfin';
-import { useAuth } from '@/auth/store';
-import { matchKey } from '@/lib/lastfm';
 import { engine } from '@/player/engine';
 
 /** Wall-clock time the stream (re)connected. */
@@ -79,26 +74,4 @@ export function radioPositionMs(startedAtMs: number, streamUrl: string): number 
   lastPlayed = played;
   const heard = connectedAt + (played - burst - ENCODER_S) * 1000;
   return heard - startedAtMs;
-}
-
-/** The song in your library that's on air (same title and artist), if you have it. */
-export function useOnAirSong(title: string | undefined, artist: string | undefined) {
-  const client = useAuth((s) => s.client);
-  return useQuery({
-    queryKey: ['radioSong', title, artist],
-    enabled: !!client && !!title,
-    staleTime: Infinity,
-    queryFn: async (): Promise<BaseItem | null> => {
-      const { songs } = await client!.search(title!, 20, ['songs']);
-      const want = matchKey(title!);
-      const by = matchKey(artist ?? '');
-      return (
-        songs.find(
-          (s) =>
-            matchKey(s.Name) === want &&
-            (!by || [...(s.Artists ?? []), s.AlbumArtist ?? ''].some((a) => matchKey(a) === by)),
-        ) ?? null
-      );
-    },
-  });
 }

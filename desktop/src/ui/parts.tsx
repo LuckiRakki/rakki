@@ -10,6 +10,7 @@ import { useInAnyPlaylist } from '@/library/playlistCache';
 import { artColor } from '@/lib/blurhash';
 import { formatDuration as formatTime, ticksToSeconds } from '@/lib/format';
 import { displayName, isMix, mixArtists } from '@/lib/mixes';
+import { useOnAirSong } from '@/radio/match';
 import { useAuth } from '~/auth/session';
 import { playItem, setLiked } from '~/library/actions';
 import { openAddToPlaylist } from '~/library/AddToPlaylist';
@@ -186,12 +187,23 @@ export function ArtistLinks({ item, sep = ', ' }: { item: BaseItem; sep?: string
  * A song's save button (Spotify's): filled when the song is in Liked Songs or any of your
  * playlists. Not saved: one click likes it. Saved: opens Add to playlist to change where.
  */
-export function SaveButton({ item, size = 16, className = '', tabIndex }: { item: BaseItem; size?: number; className?: string; tabIndex?: number }) {
+export function SaveButton(props: { item: BaseItem; size?: number; className?: string; tabIndex?: number }) {
+  // A radio station: the song on air, when it's in your library (none for plain streams).
+  if (props.item.Radio) return <OnAirSaveButton {...props} />;
+  return <ItemSaveButton {...props} />;
+}
+
+function OnAirSaveButton({ item, ...rest }: { item: BaseItem; size?: number; className?: string; tabIndex?: number }) {
+  // Before SUB/WAVE answers, the station item shows the station's name by "Radio" (radio/radio.ts).
+  const live = !!item.Artists?.[0] && item.Artists[0] !== 'Radio';
+  const song = useOnAirSong(live ? item.Name : undefined, item.Artists?.[0]).data;
+  return song ? <ItemSaveButton item={song} {...rest} /> : null;
+}
+
+function ItemSaveButton({ item, size = 16, className = '', tabIndex }: { item: BaseItem; size?: number; className?: string; tabIndex?: number }) {
   const inPlaylist = useInAnyPlaylist(item.Id);
   const liked = !!item.UserData?.IsFavorite;
   const saved = liked || inPlaylist;
-  // A radio station isn't a Jellyfin item: nothing to save.
-  if (item.Radio) return null;
   const title = liked ? 'In Liked Songs: change where it’s saved' : inPlaylist ? 'In your playlists: change where it’s saved' : 'Add to Liked Songs';
   return (
     <button

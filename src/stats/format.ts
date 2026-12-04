@@ -117,7 +117,8 @@ export function playTime(e: RakkiHistoryEntry): string {
 }
 
 /** Which kind of device a play came from, for its little icon. */
-export function deviceKind(e: RakkiHistoryEntry): 'phone' | 'desktop' | 'web' | 'other' {
+export function deviceKind(e: RakkiHistoryEntry): 'radio' | 'phone' | 'desktop' | 'web' | 'other' {
+  if (e.Radio) return 'radio';
   const s = `${e.App} ${e.Device}`.toLowerCase();
   if (s.includes('desktop')) return 'desktop';
   if (s.includes('iphone') || s.includes('ipad') || s.includes('android') || s.includes('phone')) return 'phone';
@@ -126,5 +127,6 @@ export function deviceKind(e: RakkiHistoryEntry): 'phone' | 'desktop' | 'web' | 
 }
 
 export function deviceLabel(e: RakkiHistoryEntry): string {
+  if (e.Radio) return e.Device ? `Heard on the radio, on ${e.Device}` : 'Heard on the radio';
   return e.Device ? `Played on ${e.Device}` : e.App ? `Played in ${e.App}` : 'Played';
 }

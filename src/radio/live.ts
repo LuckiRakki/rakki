@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 
 import { updateRadioNowPlaying, usePlayer } from '@/player/store';
+import { watchRadioListens } from '@/radio/listens';
 import { useStations, type Station } from '@/radio/stations';
 import { fetchOnAir, fetchRecentlyAired, type OnAir } from '@/radio/subwave';
 
@@ -64,6 +65,15 @@ export function watchRadio() {
     if (state === 'active' && polling) void poll(polling);
   });
   follow();
+  // Count what you hear (listens.ts).
+  watchRadioListens(() => {
+    const p = usePlayer.getState();
+    const radio = p.queue[p.index]?.item.Radio;
+    if (!radio) return null;
+    const station = useStations.getState().stations.find((x) => x.id === radio.stationId);
+    const onAir = station?.apiBase ? useOnAir.getState().byStation[radio.stationId] : undefined;
+    return { stationId: radio.stationId, title: onAir?.title || undefined, artist: onAir?.artist, startedAtMs: onAir?.startedAtMs, on: p.playing, audible: p.playing && !p.buffering };
+  });
 }
 
 /** What a station has on air, kept fresh while the card is on screen. */

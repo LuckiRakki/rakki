@@ -96,6 +96,8 @@ export interface RakkiHistoryEntry {
   Seconds: number;
   Device: string;
   App: string;
+  /** Heard on a radio station (plugin 0.6.2). */
+  Radio?: boolean;
 }
 
 export interface RakkiTop {
@@ -119,6 +121,8 @@ export interface RakkiStats {
   /** Days in a row with a play, up to today. */
   Streak: number;
   BestStreak: number;
+  /** Minutes heard on any radio station in the range (plugin 0.6.2; missing before). */
+  RadioMinutes?: number;
   PerDay: { Date: string; Minutes: number }[];
   TopArtists: RakkiTop[];
   TopAlbums: RakkiTop[];
@@ -583,6 +587,11 @@ export class JellyfinClient {
       if (e instanceof JellyfinError && e.status === 404) return null;
       throw e;
     }
+  }
+
+  /** Time heard on the radio, for Stats' Radio Minutes (plugin 0.6.2; older plugins answer 404, ignored). */
+  reportRadioListened(seconds: number) {
+    return this.send('POST', '/Rakki/Radio/Listened', undefined, { seconds: Math.round(seconds) });
   }
 
   /** An item's primary image by id (History and Stats rows, which only know the id). */

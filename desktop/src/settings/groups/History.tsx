@@ -1,9 +1,11 @@
 // Settings → History and Stats.
 import { go } from '~/nav';
 import { Stats as StatsIcon } from '~/ui/icons';
-import { Card } from '~/settings/rows';
+import { useSettings } from '@/settings/store';
+import { Card, Toggle } from '~/settings/rows';
 
 export function HistoryGroup() {
+  const countRadio = useSettings((s) => s.countRadio);
   return (
     <Card>
       <div className="setting">
@@ -17,6 +19,12 @@ export function HistoryGroup() {
           <StatsIcon size={16} /> Open
         </button>
       </div>
+      <Toggle
+        on={countRadio}
+        onChange={(v) => useSettings.getState().set('countRadio', v)}
+        label="Count Radio Plays"
+        detail="Songs you hear on a SUB/WAVE station that are in your library count in History and Stats and get scrobbled, and radio time adds up in Stats' Radio Minutes."
+      />
     </Card>
   );
 }

@@ -9,7 +9,7 @@ import { useRakkiHistory, useRakkiStats } from '@/stats/queries';
 import { useAuth } from '~/auth/session';
 import { go } from '~/nav';
 import { usePlayer } from '~/player/store';
-import { AudioWave, Globe, Monitor, Music, Smartphone, Stats as StatsIcon, type Icon } from '~/ui/icons';
+import { AudioWave, Globe, Monitor, Music, Radio, Smartphone, Stats as StatsIcon, type Icon } from '~/ui/icons';
 import { Picture } from '~/ui/parts';
 import { Empty, Loading } from '~/ui/states';
 
@@ -61,6 +61,7 @@ function StatsBody({ stats, range, client }: { stats: RakkiStats; range: StatsRa
         <Tile label="Songs" value={String(stats.Songs)} sub={`${stats.Plays} plays`} />
         <Tile label="Artists" value={String(stats.Artists)} sub={RANGES.find((r) => r.value === range)?.label ?? ''} />
         <Tile label="Day Streak" value={`${stats.Streak} ${stats.Streak === 1 ? 'day' : 'days'}`} sub={`Best: ${stats.BestStreak} days`} />
+        {stats.RadioMinutes !== undefined ? <Tile label="Radio" value={hm(stats.RadioMinutes)} sub="On any station" /> : null}
       </div>
       <section className="stats-card">
         <h2>Listening Time by {stats.PerDay.length > 31 ? 'Month' : 'Day'}</h2>
@@ -182,7 +183,7 @@ async function playOne(client: JellyfinClient | null, id: string) {
   }
 }
 
-const DEVICE_ICON: Record<ReturnType<typeof deviceKind>, Icon> = { phone: Smartphone, desktop: Monitor, web: Globe, other: Music };
+const DEVICE_ICON: Record<ReturnType<typeof deviceKind>, Icon> = { radio: Radio, phone: Smartphone, desktop: Monitor, web: Globe, other: Music };
 
 function HistoryColumn({ client }: { client: JellyfinClient | null }) {
   const history = useRakkiHistory(client, PAGE);

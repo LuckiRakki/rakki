@@ -6,6 +6,26 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.5.0 (2026-12-04)
+Desktop 2.5.0 has the same changes and comes with the next desktop build. The radio mark in
+History and Radio Minutes need the Rakki plugin 0.6.2 on your server; the rest works without it.
+- **Radio plays count.** A song you hear on a SUB/WAVE station that's also in your library now
+  counts as a play: History, Stats, Most played, Jellyfin's play counts and your scrobbler see it
+  like any other. Only time when sound is coming out counts (not stopped or buffering; on the
+  desktop, not at volume 0), from 30 seconds heard, and the stream's ~20 s delay is allowed for,
+  so a song ends when you hear it end. History marks these plays with a radio icon ("Heard on
+  the radio").
+- **Radio Minutes.** Stats shows how long you've listened to the radio in the range, on any
+  station, in your library or not.
+- **Count Radio Plays** switch to turn both off: Settings → Playback on the phone, Settings →
+  History and Stats on the desktop.
+- **Like the song on air, or add it to a playlist.** The radio player shows a heart when the song
+  on air is in your library: tap to like it, long-press to add it to a playlist.
+- **Desktop: the song on air gets a heart** in the player bar and Now Playing, like any song's
+  (click to like it; once saved, click to change which playlists it's in).
+- **Connections, tidier.** Worldwide Data now just says Last.fm needs a Pro account since
+  December 2026, so ListenBrainz is the default, with a Learn More link to the guide.
+
 ## 2.4.0 (2026-12-03)
 Desktop 2.4.0 has the same change and comes with the next desktop build (it includes 2.3.0).
 - **Your own font.** Settings → Look → Font → Your Own Font. On the phone, paste a link to a
