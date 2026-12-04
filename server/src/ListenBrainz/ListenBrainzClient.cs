@@ -12,6 +12,12 @@
 // a warning with the count when the build ends, MixService.cs). After a request has failed all its tries, ListenBrainz is
 // left alone for 30 minutes (saved answers only), so an outage doesn't cost every artist the
 // same wait. Old answers are only dropped when new ones are saved.
+//
+// MusicBrainz (only asked for artists without an id in the library's tags) is apart from that:
+// when it's busy for one artist, that artist goes without its id tonight and the others carry
+// on. Only when 3 artists in a row get no answer is MusicBrainz left alone for 15 minutes, and
+// ListenBrainz is still asked for every artist whose id is known (0.6.1: before, one busy
+// MusicBrainz answer switched the whole build to saved data).
 
 using System;
 using System.Collections.Generic;
@@ -35,13 +41,15 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
         private const string Mb   = "https://musicbrainz.org/ws/2/";
         /// <summary>The one similar-artists dataset ListenBrainz runs (its maintainers say to always use it).</summary>
         private const string SimilarAlgorithm = "session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30";
-        private const string UserAgent = "Rakki-Jellyfin-Plugin/0.6 ( https://github.com/LuckiRakki/rakki )";
+        private const string UserAgent = "Rakki-Jellyfin-Plugin/0.6.1 ( https://github.com/LuckiRakki/rakki )";
         private static readonly TimeSpan Keep    = TimeSpan.FromDays(30);
         private static readonly TimeSpan KeepId  = TimeSpan.FromDays(90);
         /// <summary>ListenBrainz allows 30 requests per 10 seconds.</summary>
         private static readonly TimeSpan Gap     = TimeSpan.FromMilliseconds(350);
         private static readonly TimeSpan MbGap   = TimeSpan.FromMilliseconds(1100);
         private static readonly TimeSpan DownFor = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan MbDownFor = TimeSpan.FromMinutes(15);
+        private const int MbFailuresBeforeDown = 3;
         private const int TagBatch = 25;
         private const int ListenerBatch = 100;
 
@@ -61,6 +69,8 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
         private DateTime _last = DateTime.MinValue;
         private DateTime _mbLast = DateTime.MinValue;
         private DateTime _downUntil = DateTime.MinValue;
+        private DateTime _mbDownUntil = DateTime.MinValue;
+        private int _mbFailures;
 
         public ListenBrainzClient(IHttpClientFactory http, ILogger<ListenBrainzClient> logger)
         {
@@ -79,6 +89,9 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
 
         /// <summary>ListenBrainz failed all its tries lately: saved answers only until then.</summary>
         public bool Down => DateTime.UtcNow < _downUntil;
+
+        /// <summary>MusicBrainz's search failed for several artists in a row: ids from saved data only until then.</summary>
+        public bool MbDown => DateTime.UtcNow < _mbDownUntil;
 
         private static int Tries => Math.Clamp(Plugin.Instance?.Configuration.WorldRetries ?? 3, 1, 10);
 
@@ -214,7 +227,7 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
             if (name.Length == 0) return null;
             var key = "mbid|" + name.ToLowerInvariant();
             if (TryKept(key, KeepId, out var kept)) return kept.ValueKind == JsonValueKind.String ? kept.GetString() : null;
-            if (Down) return Stale(key, $"the MusicBrainz id of {artist}") is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
+            if (MbDown) return Stale(key, $"the MusicBrainz id of {artist}") is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
             try
             {
                 var q = Uri.EscapeDataString("artist:\"" + name.Replace("\"", string.Empty, StringComparison.Ordinal) + "\"");
@@ -237,11 +250,23 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
                     }
                 }
                 Store(key, found != null ? JsonSerializer.SerializeToElement(found) : JsonSerializer.SerializeToElement<string?>(null));
+                _mbFailures = 0;
                 return found;
             }
             catch (WorldUnavailableException e)
             {
-                MarkDown(e, $"the MusicBrainz id of {artist}");
+                // Only this artist goes without (ListenBrainz isn't touched); MusicBrainz is left
+                // alone after several artists in a row.
+                if (++_mbFailures >= MbFailuresBeforeDown && !MbDown)
+                {
+                    _mbDownUntil = DateTime.UtcNow + MbDownFor;
+                    _logger.LogWarning("Rakki: SAVED DATA: {Message} for {Count} artists in a row (last: {Artist}); artists without a MusicBrainz id in their tags use saved ids for the next {Minutes} minutes (ListenBrainz is still asked for the rest)",
+                        e.Message, _mbFailures, artist, MbDownFor.TotalMinutes);
+                }
+                else if (_mbFailures < MbFailuresBeforeDown)
+                {
+                    _logger.LogInformation("Rakki: {Message} for the MusicBrainz id of {Artist}; it goes without tonight", e.Message, artist);
+                }
                 return Stale(key, $"the MusicBrainz id of {artist}") is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
             }
         }
@@ -351,7 +376,8 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
                             musicBrainz ? "MusicBrainz" : "ListenBrainz", attempt, tries, e.Message, url);
                         if (attempt < tries)
                         {
-                            var pause = retryAfter ?? TimeSpan.FromSeconds(3 * attempt);
+                            // MusicBrainz sheds search load with 503 and no Retry-After: give it longer.
+                            var pause = retryAfter + TimeSpan.FromSeconds(1) ?? TimeSpan.FromSeconds((musicBrainz ? 5 : 3) * attempt);
                             await Task.Delay(pause > TimeSpan.FromSeconds(15) ? TimeSpan.FromSeconds(15) : pause, ct).ConfigureAwait(false);
                         }
                     }

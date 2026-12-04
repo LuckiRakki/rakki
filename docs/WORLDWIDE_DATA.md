@@ -86,6 +86,10 @@ The nightly Daily Mix build never stops because of it:
    the end with how many answers came from saved data. The plugin's Preview shows the count too.
 4. ListenBrainz is then left alone for 30 minutes (saved answers only), so an outage doesn't
    cost every artist the same wait.
+5. MusicBrainz is apart (it's only asked for artists without an id in their tags): when it's
+   busy for one artist, only that artist goes without that night. After 3 artists in a row it's
+   left alone for 15 minutes, and ListenBrainz is still asked for every artist with an id
+   (plugin 0.6.1).
 
 Last.fm works the same way when it's the source: tried 3 times, then its saved answers.
 
