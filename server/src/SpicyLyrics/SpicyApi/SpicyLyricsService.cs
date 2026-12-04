@@ -140,6 +140,7 @@ namespace Jellyfin.Plugin.Rakki.SpicyLyrics.SpicyApi
         public async Task<TTMLResponseDto?> GetOrFetchAsync(Audio item, PluginConfiguration cfg, CancellationToken ct)
         {
             var cached = GetCached(item);
+            if (cached is not null) Lookups.Lookups.Cached("Spicy Lyrics", "lyrics (cached)");
             if (cached is not null || !IsConfigured(cfg) || !cfg.SpicyFetchOnPlay) return cached;
 
             var lazy = _inflight.GetOrAdd(item.Id, _ => new Lazy<Task<TTMLResponseDto?>>(async () =>

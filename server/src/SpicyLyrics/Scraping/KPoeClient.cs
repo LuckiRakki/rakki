@@ -96,14 +96,20 @@ namespace Jellyfin.Plugin.Rakki.SpicyLyrics.Scraping
             try
             {
                 using var resp = await _http.GetAsync(url, cts.Token).ConfigureAwait(false);
+                Lookups.Lookups.Status("Lyrics scraper", Lookups.Lookups.EndpointOf(url), resp.StatusCode);
                 var reachable = (int)resp.StatusCode < 500;
                 if (!resp.IsSuccessStatusCode) return (null, reachable);
                 var body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
                 return (body, true);
             }
-            catch (HttpRequestException) { return (null, false); }
+            catch (HttpRequestException)
+            {
+                Lookups.Lookups.Failed("Lyrics scraper", Lookups.Lookups.EndpointOf(url));
+                return (null, false);
+            }
             catch (TaskCanceledException) when (!outerCt.IsCancellationRequested)
             {
+                Lookups.Lookups.Failed("Lyrics scraper", Lookups.Lookups.EndpointOf(url));
                 return (null, false);
             }
         }

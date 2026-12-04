@@ -94,6 +94,7 @@ namespace Jellyfin.Plugin.Rakki.SpicyLyrics.SpicyApi
         private async Task<string?> SpotifyIdFromMusicBrainzAsync(string mbid, PluginConfiguration cfg, CancellationToken ct)
         {
             await _mbLock.WaitAsync(ct).ConfigureAwait(false);
+            var counted = false;
             try
             {
                 var wait = _mbLastCallUtc.AddMilliseconds(1100) - DateTime.UtcNow;
@@ -108,6 +109,8 @@ namespace Jellyfin.Plugin.Rakki.SpicyLyrics.SpicyApi
                 client.Timeout = TimeSpan.FromSeconds(Math.Clamp(cfg.ScraperTimeoutSeconds, 3, 120));
 
                 using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                Lookups.Lookups.Status("MusicBrainz", "musicbrainz.org/ws/2/recording/{id} (Spotify link for lyrics)", resp.StatusCode);
+                counted = true;
                 if (!resp.IsSuccessStatusCode) return null;   // 404 = wrong-kind MBID; skip
 
                 // The Spotify link lives in a relation's url.resource; a plain
@@ -118,6 +121,7 @@ namespace Jellyfin.Plugin.Rakki.SpicyLyrics.SpicyApi
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                if (!counted) Lookups.Lookups.Failed("MusicBrainz", "musicbrainz.org/ws/2/recording/{id} (Spotify link for lyrics)");
                 _logger.LogDebug(ex, "MusicBrainz lookup failed for {Mbid}", mbid);
                 return null;
             }

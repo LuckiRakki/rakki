@@ -125,6 +125,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Plugin not initialised.");
             var clock = Stopwatch.StartNew();
             var lastFmBefore = _world.LastFm.Requests;
+            var lookupsBefore = Lookups.Lookups.Snapshot();
             var lbBefore = _world.ListenBrainz.Requests;
             var savedBefore = _world.ListenBrainz.SavedAnswers;
             var missingBefore = _world.ListenBrainz.MissingAnswers;
@@ -202,6 +203,7 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             preview.MissingAnswers = _world.ListenBrainz.MissingAnswers - missingBefore;
             _logger.LogInformation("Rakki: built {Count} Daily Mixes for {Date} in {Seconds}s from {Source} ({Lb} ListenBrainz/MusicBrainz requests, {LastFm} Last.fm requests)",
                 preview.Mixes.Count, preview.Date, preview.Seconds, preview.Source, preview.ListenBrainzRequests, preview.LastFmRequests);
+            _logger.LogInformation("Rakki: LOOKUPS during the Daily Mix build for {Date}: {Summary}", preview.Date, Lookups.Lookups.Describe(Lookups.Lookups.Diff(lookupsBefore)));
             if (preview.SavedAnswers > 0)
             {
                 // Flagged loudly: tonight's mixes partly stand on old answers.

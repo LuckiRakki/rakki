@@ -30,6 +30,8 @@ namespace Jellyfin.Plugin.Rakki
             // Every play, for History and Stats (2.0).
             serviceCollection.AddSingleton<HistoryTracker>();
             serviceCollection.AddHostedService<StartupService>();
+            // Hourly summary of outside lookups (Lookups/Lookups.cs).
+            serviceCollection.AddHostedService<Lookups.LookupLog>();
 
             // Lyrics (merged from the Spicy Lyrics TTML plugin): .ttml sidecars, the Spicy
             // Lyrics API fallback, the KPoe scraper and lyrics search.

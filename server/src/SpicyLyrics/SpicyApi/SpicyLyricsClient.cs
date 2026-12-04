@@ -45,7 +45,18 @@ namespace Jellyfin.Plugin.Rakki.SpicyLyrics.SpicyApi
             var client = _http.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(cfg.ScraperTimeoutSeconds, 3, 120));
 
-            using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+            HttpResponseMessage sent;
+            try
+            {
+                sent = await client.SendAsync(req, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
+            {
+                Lookups.Lookups.Failed("Spicy Lyrics", "api.spicylyrics.org/v1/lyrics/{id}");
+                throw;
+            }
+            using var resp = sent;
+            Lookups.Lookups.Status("Spicy Lyrics", "api.spicylyrics.org/v1/lyrics/{id}", resp.StatusCode);
             switch (resp.StatusCode)
             {
                 case HttpStatusCode.NotFound:

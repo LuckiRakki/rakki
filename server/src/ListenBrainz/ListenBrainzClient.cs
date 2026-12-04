@@ -356,6 +356,7 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
                         if (postBody != null) request.Content = new StringContent(postBody, Encoding.UTF8, "application/json");
                         using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
                         var status = response.StatusCode;
+                        Lookups.Lookups.Status(musicBrainz ? "MusicBrainz" : "ListenBrainz", Lookups.Lookups.EndpointOf(url), status is HttpStatusCode.BadRequest ? HttpStatusCode.OK : status);
                         if (status is HttpStatusCode.NoContent or HttpStatusCode.NotFound) return JsonDocument.Parse("null").RootElement.Clone();
                         // A bad id: nothing to know (not an outage).
                         if (status == HttpStatusCode.BadRequest) return JsonDocument.Parse("null").RootElement.Clone();
@@ -372,6 +373,8 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
                     catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException or JsonException)
                     {
                         lastError = e;
+                        // Error statuses were counted when they came; timeouts and lost connections here.
+                        if (e is TaskCanceledException or HttpRequestException { StatusCode: null }) Lookups.Lookups.Failed(musicBrainz ? "MusicBrainz" : "ListenBrainz", Lookups.Lookups.EndpointOf(url));
                         _logger.LogDebug("Rakki: {Service} try {Attempt} of {Tries} failed ({Message}): {Url}",
                             musicBrainz ? "MusicBrainz" : "ListenBrainz", attempt, tries, e.Message, url);
                         if (attempt < tries)
@@ -423,6 +426,8 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
         /// <summary>The saved answer however old (flagged in the log), else nothing.</summary>
         private JsonElement Stale(string key, string what)
         {
+            var (lookupService, lookupWhat) = LookupOf(key);
+            Lookups.Lookups.Saved(lookupService, lookupWhat);
             lock (_lock)
             {
                 Load();
@@ -439,9 +444,16 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
             return JsonDocument.Parse("null").RootElement.Clone();
         }
 
-        private bool Fresh(string key, TimeSpan keep) => TryKept(key, keep, out _);
+        private bool Fresh(string key, TimeSpan keep) => TryKept(key, keep, out _, false);
 
-        private bool TryKept(string key, TimeSpan keep, out JsonElement value)
+        /// <summary>For the lookup counts: "MusicBrainz artist id" or "ListenBrainz tags" etc. from a cache key.</summary>
+        private static (string Service, string What) LookupOf(string key)
+        {
+            var kind = key.Split('|')[0];
+            return kind == "mbid" ? ("MusicBrainz", "artist id (cached)") : ("ListenBrainz", kind + " (cached)");
+        }
+
+        private bool TryKept(string key, TimeSpan keep, out JsonElement value, bool count = true)
         {
             lock (_lock)
             {
@@ -449,6 +461,11 @@ namespace Jellyfin.Plugin.Rakki.ListenBrainz
                 if (_cache!.TryGetValue(key, out var k) && DateTime.UtcNow - k.At < keep)
                 {
                     value = k.Value;
+                    if (count)
+                    {
+                        var (service, what) = LookupOf(key);
+                        Lookups.Lookups.Cached(service, what);
+                    }
                     return true;
                 }
             }

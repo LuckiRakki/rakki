@@ -164,6 +164,7 @@ namespace Jellyfin.Plugin.Rakki.LastFm
         /// <summary>A kept answer however old it is, else an empty one (nothing is stored).</summary>
         private JsonElement Stale(string key)
         {
+            Lookups.Lookups.Saved("Last.fm", key.Split('|')[0]);
             lock (_lock)
             {
                 Load();
@@ -191,7 +192,11 @@ namespace Jellyfin.Plugin.Rakki.LastFm
         private async Task<T> GetAsync<T>(string method, string artist, string? limit, CancellationToken ct, Func<JsonElement, T> read)
         {
             var key = KeyOf(method, artist);
-            if (TryKept(key, out var kept)) return read(kept);
+            if (TryKept(key, out var kept))
+            {
+                Lookups.Lookups.Cached("Last.fm", method);
+                return read(kept);
+            }
             if (!HasKey || Refused) return read(Stale(key));
 
             JsonElement answer;
@@ -265,8 +270,19 @@ namespace Jellyfin.Plugin.Rakki.LastFm
                     System.Net.HttpStatusCode status;
                     try
                     {
-                        using var response = await client.GetAsync(url, ct).ConfigureAwait(false);
+                        HttpResponseMessage sent;
+                        try
+                        {
+                            sent = await client.GetAsync(url, ct).ConfigureAwait(false);
+                        }
+                        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
+                        {
+                            Lookups.Lookups.Failed("Last.fm", method);
+                            throw;
+                        }
+                        using var response = sent;
                         status = response.StatusCode;
+                        Lookups.Lookups.Status("Last.fm", method, status);
                         body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                     }
                     catch (HttpRequestException) when (attempt < 2)
