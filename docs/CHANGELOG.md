@@ -6,6 +6,52 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.4.0 (2026-12-03)
+Desktop 2.4.0 has the same change and comes with the next desktop build (it includes 2.3.0).
+- **Your own font.** Settings → Look → Font → Your Own Font. On the phone, paste a link to a
+  .ttf or .otf file; Rakki keeps a copy, so it works offline. One file is one weight, so bold
+  text uses it too, and Spicy lyrics keep Inter with it.
+- **Desktop: your own font.** Settings → Look → Your Own Font takes a .ttf, .otf, .woff or .woff2
+  file, kept in Rakki's data folder (own-font.json).
+
+## 2.3.0 (2026-12-03)
+Desktop 2.3.0 has the same changes and comes with the next desktop build. The Daily Mix changes
+need the Rakki plugin 0.6 on your server.
+- **Worldwide plays come from ListenBrainz.** Since December 1, Last.fm only answers API keys
+  whose owner pays for Last.fm Pro, so the worldwide play counts on artist and album pages and
+  the smart queue's similar artists had stopped working. They now come from ListenBrainz, which is
+  free and needs no key. Last.fm stays as the second choice: Settings → Connections → Worldwide
+  Data → Source picks which one answers first, and the other fills in what the first doesn't know.
+  The line under Popular names the service the counts came from.
+- **Daily Mixes keep changing every night.** The Rakki plugin let Last.fm's refusal stop the whole
+  nightly build, so the mixes and their covers had stayed the same since December 1 (fixed in
+  plugin 0.5.1). Plugin 0.6 gets the mixes' genre tags, plays, listeners and similar artists from
+  ListenBrainz. Each lookup is tried 3 times; after that the mix uses the saved answer, and the
+  server log flags it as SAVED DATA.
+- **Font picker.** Settings → Look → Font has 12 fonts (Figtree, Inter, Geist, Manrope, Plus
+  Jakarta Sans, DM Sans, Outfit, Sora, Nunito, Space Grotesk, Bricolage Grotesque, Atkinson
+  Hyperlegible), each shown in its own font. Only the font you use loads at launch.
+- **Player uses far less memory.** Now Playing redrew itself four times a second while a song
+  played (and the mini player twice a second, even hidden under the player). Each redraw left
+  memory behind: the player grew 25-40 MB a minute, up to 840 MB, and kept it in the background
+  until iOS closed Rakki. Now the play bar's times change once a second and the bar glides on its
+  own, the lyrics card redraws only when the line changes, and the mini player holds still while
+  another screen covers it.
+- **Moving background rests while paused** on the player and lyrics screens (30-45% CPU with
+  nothing playing).
+- **Lighter Spicy lyrics.** Letters waiting to be sung are a flat colour instead of a new gradient
+  each frame, and the lyrics screen frees its drawing objects when it closes.
+- **No more skipping through the queue offline.** When a song can't reach the server, playback
+  pauses on it with a message instead of skipping every song after it (one launch with no
+  connection skipped 262 songs in 30 seconds).
+- Performance log: big data bursts name the requests they came from; the header counts songs that
+  failed to play.
+- **Desktop: font picker.** The same 12 fonts in Settings → Look, plus System and any font
+  installed on the computer, by name.
+- **Desktop: the Liked Songs heart on Home is whole again.** A text rule was cutting off its left
+  side; the offline bar and MRQ banner icons no longer stretch either.
+- **Desktop: worldwide plays from ListenBrainz** on artist and album pages, the same as the phone.
+
 ## Desktop 2.2.0 (2026-11-12, next desktop build)
 Also brings Desktop 2.1.0 below (it wasn't built on its own).
 - **Desktop: Tagging, MRQ inside Rakki.** A new page in Your Library (shown once MRQ's address is

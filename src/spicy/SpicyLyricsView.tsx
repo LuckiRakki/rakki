@@ -63,7 +63,9 @@ export function SpicyLyricsView({
   const style = useLyricsStyle(
     useShallow((s) => ({ spicy: s.spicy, scale: s.spicySize, font: s.spicyFont, color: s.spicyColor })),
   );
-  const faces = style.font === 'app' ? (FONTS[t.appearance.font]?.faces ?? FONTS.inter.faces) : FONTS.inter.faces;
+  // Your own font is a file Skia can't take here, so the lyrics keep Inter with it.
+  const app = t.appearance.font;
+  const faces = style.font === 'app' && app !== 'own' ? (FONTS[app]?.faces ?? FONTS.inter.faces) : FONTS.inter.faces;
   const files = FONT_FILES as Record<string, number>;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const fontSize = Math.max(26, Math.min(44, size.w * 0.08)) * style.scale;
@@ -141,6 +143,14 @@ export function SpicyLyricsView({
       if (old.length) scheduleOnUI(disposePictures, old.splice(0));
     };
   }, [scene, active, size.w, size.h, nowMs, durationMs, picture]);
+
+  // A scene replaced (new size, settings or song) or the screen closing: free its Skia objects.
+  // Only this thread's recording uses them (the drawing loop above has stopped by now), and the
+  // pictures on screen hold their own copies.
+  useEffect(() => {
+    if (!scene) return;
+    return () => scene.dispose();
+  }, [scene]);
 
   // Credits' profile pictures: loaded once per URL, handed to each new scene.
   useEffect(() => {

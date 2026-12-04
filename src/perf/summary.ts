@@ -48,6 +48,8 @@ export function summarize(lines: string[], expectGapMs: number): string {
   const samples: Sample[] = [];
   const queueMs: number[] = [];
   const errors: string[] = [];
+  /** Songs that failed to play, by what went wrong (playError events; the header used to say "Errors: none" over 284 of them). */
+  const playErrors = new Map<string, number>();
   let heapMax = 0;
   const lags: number[] = [];
   let apiKB = 0;
@@ -64,6 +66,7 @@ export function summarize(lines: string[], expectGapMs: number): string {
         kind?: string;
         ms?: number;
         message?: string;
+        network?: boolean;
         dlKB?: number;
         report?: { timeStampBegin?: string; networkTransferMetrics?: Record<string, string> };
       } & Partial<Sample>;
@@ -77,7 +80,10 @@ export function summarize(lines: string[], expectGapMs: number): string {
         streamedSongs += row.songs ?? 0;
       } else if (row.k === 'e' && row.kind === 'queue' && row.ms !== undefined) queueMs.push(row.ms);
       else if (row.k === 'e' && row.kind === 'error' && row.message) errors.push(row.message);
-      else if (row.k === 'metrickit') {
+      else if (row.k === 'e' && row.kind === 'playError') {
+        const why = (row.message ?? 'unknown').slice(0, 80);
+        playErrors.set(why, (playErrors.get(why) ?? 0) + 1);
+      } else if (row.k === 'metrickit') {
         metricKit++;
         // iOS's own count of the app's data use, per day (kB in, as text: "364933 kB").
         const n = row.report?.networkTransferMetrics;
@@ -145,5 +151,10 @@ export function summarize(lines: string[], expectGapMs: number): string {
   }
   if (metricKit) out.push(`iOS MetricKit reports: ${metricKit} (below, as "metrickit" lines).`);
   out.push(errors.length ? `Errors: ${errors.length}. First: ${errors.slice(0, 3).join(' | ')}` : 'Errors: none.');
+  if (playErrors.size) {
+    const total = [...playErrors.values()].reduce((a, b) => a + b, 0);
+    const top = [...playErrors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    out.push(`Songs that failed to play: ${total}. Most: ${top.map(([why, n]) => `${n}× ${why}`).join(' | ')}`);
+  }
   return out.join('\n');
 }

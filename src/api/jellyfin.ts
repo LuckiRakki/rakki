@@ -291,7 +291,7 @@ async function request<T>(
     throw new JellyfinError(`Server error ${res.status}`, res.status);
   }
   const text = await res.text();
-  countApiBytes(text.length);
+  countApiBytes(text.length, url);
   return (text ? JSON.parse(text) : undefined) as T;
 }
 

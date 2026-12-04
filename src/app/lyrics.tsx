@@ -21,9 +21,9 @@ import { SyncPanel } from '@/lyrics/SyncPanel';
 import { LyricsStage, pickLyrics } from '@/lyrics/LyricsStage';
 import { ticksToSeconds } from '@/lib/format';
 import { PlayButton } from '@/player/PlayButton';
-import { SeekBar } from '@/player/SeekBar';
+import { EngineSeekBar } from '@/player/SeekBar';
 import { usePlayer } from '@/player/store';
-import { useProgress } from '@/player/useProgress';
+import { useProgressSeconds } from '@/player/useProgress';
 import { useOnAir } from '@/radio/live';
 import { radioPositionMs, useOnAirSong } from '@/radio/sync';
 import { useSettings } from '@/settings/store';
@@ -179,8 +179,7 @@ export default function LyricsScreen() {
 
 /** The lyrics bar's clean play bar (its own component, so the lyrics don't re-render with it). */
 function LyricsSeek() {
-  const { position, duration } = useProgress(500);
-  return <SeekBar size="small" position={position} duration={duration} onSeek={(s) => usePlayer.getState().seek(s)} />;
+  return <EngineSeekBar size="small" />;
 }
 
 const UP_NEXT_SECONDS = 15;
@@ -195,7 +194,7 @@ function UpNext({ lyricsEndSec }: { lyricsEndSec: number | null }) {
   const styles = useStyles();
   const next = usePlayer((s) => s.queue[s.index + 1]?.item);
   const repeatOne = usePlayer((s) => s.repeat === 'one');
-  const { position, duration } = useProgress(500);
+  const { position, duration } = useProgressSeconds();
   const remaining = duration - position;
   const sung = lyricsEndSec !== null && lyricsEndSec > 0 && position >= lyricsEndSec;
   if (!next || repeatOne || duration < 30 || remaining <= 0 || (!sung && remaining > UP_NEXT_SECONDS)) return null;

@@ -10,7 +10,7 @@ import { useAuth } from '@/auth/store';
 import { localArtUri, localAudioUri } from '@/downloads/store';
 import { emitLikedChanged } from '@/lib/events';
 import { ticksToSeconds } from '@/lib/format';
-import { isOffline } from '@/lib/online';
+import { isOffline, probe } from '@/lib/online';
 import { readPref, writePref } from '@/lib/prefs';
 import { artistLine } from '@/lib/items';
 import { engine, type RakkiTrack, type RepeatMode } from '@/player/engine';
@@ -20,7 +20,7 @@ import { measureBurst, noteRadioConnect } from '@/radio/sync';
 import { reporter } from '@/player/reporting';
 import { buildSmartQueue } from '@/player/smartQueue';
 import { notePerf } from '@/perf/events';
-import { decodeMediaError, describeMediaError } from '@/player/mediaErrors';
+import { decodeMediaError, describeMediaError, isNetworkFailure } from '@/player/mediaErrors';
 import { useSettings } from '@/settings/store';
 import { showToast } from '@/ui/overlays';
 
@@ -577,7 +577,12 @@ function recoverFromError(key: string | null, message: string) {
   const entry = at >= 0 ? s.queue[at] : undefined;
   const info = decodeMediaError(message);
   const step = entry ? fallbackStep(entry.item.Id) : 0;
-  const retry = !!entry && !entry.item.Radio && step < 2 && !isOffline() && !remote;
+  // Couldn't reach the server (not a bad file): converting won't help, and moving on would
+  // only fail the next song too. Stop on this one instead.
+  const network = !!entry && !entry.item.Radio && !remote && !localAudioUri(entry.item.Id) && isNetworkFailure(message, info);
+  const retry = !network && !!entry && !entry.item.Radio && step < 2 && !isOffline() && !remote;
+  // The songs after it failing the same way while it stops: noted once, not 262 times.
+  if (network && waitingForServer) return;
   notePerf('playError', {
     id: entry?.item.Id ?? null,
     container: entry?.item.Container ?? null,
@@ -586,8 +591,13 @@ function recoverFromError(key: string | null, message: string) {
     fourcc: info?.fourcc ?? null,
     step,
     retry,
+    network,
     message,
   });
+  if (network && entry) {
+    waitForServer(at, entry.item.Name);
+    return;
+  }
   if (!entry || !retry) {
     usePlayer.setState({ error: describeMediaError(message, entry?.item.Name) });
     return;
@@ -613,6 +623,34 @@ function recoverFromError(key: string | null, message: string) {
     if (usePlayer.getState().playing) await engine.play();
   })().catch(() => {});
 }
+
+/** Paused on a song because the server couldn't be reached (until play is pressed again). */
+let waitingForServer = false;
+
+/**
+ * The server couldn't be reached for the song at `at`: go back to it, paused, with fresh player
+ * items (iOS's queue player had already moved on, and the songs after it were failing too), and
+ * check the server. Play tries again from there. Downloaded songs never get here.
+ */
+function waitForServer(at: number, title: string) {
+  waitingForServer = true;
+  const s = usePlayer.getState();
+  const position = at === s.index ? engine.getProgress().position : 0;
+  pausedAt = null;
+  usePlayer.setState({
+    index: at,
+    playing: false,
+    buffering: false,
+    error: `Couldn’t reach your server, so “${title}” is paused here. Press play to try again.`,
+  });
+  void engine.setQueue(toTracks(s.queue), at, position, false);
+  void probe();
+}
+
+// Playing again (play pressed, or the song got going): a new failure stops it again.
+usePlayer.subscribe((s, prev) => {
+  if (waitingForServer && s.playing && !prev.playing) waitingForServer = false;
+});
 
 // Wi-Fi vs cellular decides the bitrate cap for songs queued from now on.
 function refreshUpcoming() {

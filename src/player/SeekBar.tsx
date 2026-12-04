@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { formatDuration } from '@/lib/format';
+import { usePlayer } from '@/player/store';
+import { useProgressFill, useProgressSeconds } from '@/player/useProgress';
 import { T } from '@/ui/T';
 import { useTheme } from '@/ui/theme';
 
@@ -15,12 +18,15 @@ export function SeekBar({
   duration,
   onSeek,
   size = 'large',
+  fill,
 }: {
   position: number;
   duration: number;
   onSeek: (seconds: number) => void;
   /** 'small' is the lyrics screen's and the video's bar. */
   size?: 'large' | 'small';
+  /** How far through (0-1), moved on the UI thread; without it the bar follows `position`. */
+  fill?: SharedValue<number>;
 }) {
   const t = useTheme();
   const [width, setWidth] = useState(1);
@@ -54,11 +60,34 @@ export function SeekBar({
           accessibilityLabel="Position"
           style={{ flex: 1, height: 24, justifyContent: 'center' }}>
           <View style={{ height: h, borderRadius: h / 2, backgroundColor: 'rgba(255,255,255,0.24)', overflow: 'hidden' }}>
-            <View style={{ width: `${shown * 100}%`, height: '100%', backgroundColor: t.colors.text }} />
+            {fill && scrub === null ? (
+              <LiveFill fill={fill} color={t.colors.text} />
+            ) : (
+              <View style={{ width: `${shown * 100}%`, height: '100%', backgroundColor: t.colors.text }} />
+            )}
           </View>
         </View>
       </GestureDetector>
       <T style={[time, { minWidth: 36, textAlign: 'right' }]}>-{formatDuration(Math.max(0, duration - shown * duration))}</T>
     </View>
+  );
+}
+
+/** The bar's fill, stretched on the UI thread (no redraw of the screen holding it). */
+function LiveFill({ fill, color }: { fill: SharedValue<number>; color: string }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.get() }] }));
+  return <Animated.View style={[{ width: '100%', height: '100%', backgroundColor: color, transformOrigin: 'left' }, style]} />;
+}
+
+/**
+ * The play bar for this phone's player: the times redraw once a second and the bar glides on
+ * the UI thread, so the screen around it doesn't redraw. `on` false (another screen covers it)
+ * stops it.
+ */
+export function EngineSeekBar({ size, on = true }: { size?: 'large' | 'small'; on?: boolean }) {
+  const { position, duration } = useProgressSeconds(on);
+  const fill = useProgressFill(on);
+  return (
+    <SeekBar size={size} position={position} duration={duration} fill={fill} onSeek={(s) => usePlayer.getState().seek(s)} />
   );
 }

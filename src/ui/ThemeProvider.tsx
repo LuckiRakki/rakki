@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { DEFAULT_FONT, isFontReady, loadFont, useLoadedFonts } from '@/appearance/fonts';
 import { useLucidAccent } from '@/appearance/lucid';
+import { useOwnFont } from '@/appearance/ownFont';
 import { APPEARANCE_DEFAULTS, useAppearance, type Appearance } from '@/appearance/store';
 import { useThemeColors } from '@/appearance/themes';
 import { buildTheme, ThemeContext } from '@/ui/theme';
@@ -29,6 +30,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // The font you picked once its files are in (a preset or an import can pick one that isn't yet);
   // Figtree, always loaded, until then, so no text ever draws in a font that isn't there.
   // (Asked through the store, so it's asked again whenever a font finishes loading.)
+  const ownFamily = useOwnFont((s) => s.font?.family);
   const fontReady = useLoadedFonts(() => isFontReady(appearance.font));
   const shown = fontReady ? appearance.font : DEFAULT_FONT;
   useEffect(() => {
@@ -43,7 +45,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = useMemo(
     () => buildTheme({ ...appearance, accent, font: shown }, { systemReduceMotion, theme: themeColors }),
-    [appearance, accent, shown, systemReduceMotion, themeColors],
+    // ownFamily: your own font replaced by another keeps the setting 'own' but draws with the new file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [appearance, accent, shown, ownFamily, systemReduceMotion, themeColors],
   );
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 }

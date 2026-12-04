@@ -34,6 +34,7 @@ export function Visualizer({
   gap = 2,
   radius = 1,
   mirrored = false,
+  on = true,
 }: {
   bars: number;
   width: number;
@@ -43,6 +44,8 @@ export function Visualizer({
   radius?: number;
   /** Bars grow both ways from the middle (the lyrics panel); otherwise up from the bottom. */
   mirrored?: boolean;
+  /** False while another screen covers it: it holds still. */
+  on?: boolean;
 }) {
   const t = useTheme();
   const playing = usePlayer((s) => s.playing);
@@ -54,7 +57,7 @@ export function Visualizer({
   const levels = useSharedValue<number[] | null>(null);
   // Never in the background: frame loops there turn into busy loops (see lib/appActive.ts).
   const active = useAppActive();
-  const moving = playing && !t.reduceMotion && active;
+  const moving = playing && !t.reduceMotion && active && on;
 
   const frame = useFrameCallback((info) => {
     time.set(time.get() + (info.timeSincePreviousFrame ?? 16) / 1000);

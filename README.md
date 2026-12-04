@@ -20,6 +20,7 @@
   <b><a href="#features">Features</a></b> ·
   <b><a href="#lyrics-setup">Lyrics setup</a></b> ·
   <b><a href="#build-it-yourself">Build it yourself</a></b> ·
+  <b><a href="docs/WORLDWIDE_DATA.md">Worldwide data</a></b> ·
   <b><a href="docs/CHANGELOG.md">Changelog</a></b>
 </p>
 
@@ -79,8 +80,8 @@ plays, the music steps aside and picks up where it left off.
 
 <p align="center"><img src="docs/images/demo/music-video-demo.gif" width="260" alt="A music video playing in the app"></p>
 
-A **smart queue** for autoplay and song/artist radio: songs like the ones playing, from what
-Last.fm listeners play alongside them, the artists they like next, your own likes and most
+A **smart queue** for autoplay and song/artist radio: songs like the ones playing, from the
+artists listeners worldwide play next ([ListenBrainz or Last.fm](docs/WORLDWIDE_DATA.md)), your own likes and most
 played, and Jellyfin's instant mix, mixing songs you know with new ones. The first song starts
 at once; the rest fills in behind it within seconds. Plus a **visualizer** that follows the
 actual sound, a sleep timer, volume normalization and song credits.
@@ -101,7 +102,8 @@ with its artist's photo. Made on your server by the Rakki plugin.
 
 <p align="center"><img src="docs/images/demo/daily-mixes.jpg" width="300" alt="Daily Mixes with their covers"></p>
 
-**Artist pages** like Spotify's: Popular (worldwide plays from Last.fm, or your own),
+**Artist pages** like Spotify's: Popular (worldwide plays from
+[ListenBrainz, free and without a key, or Last.fm](docs/WORLDWIDE_DATA.md); or your own plays),
 Discography with Singles and EPs, Music videos, Appears on, and Fans also like.
 
 <p align="center"><img src="docs/images/demo/artist.jpg" width="300" alt="Artist page with Popular songs"></p>
@@ -252,7 +254,9 @@ Scheduled Tasks, where you can move or run them):
 | 5 AM | Lyrics search index: reads every song's lyrics so Search can find words |
 
 It also notes skips (songs stopped before halfway, from any app) for Daily Mixes, keeps
-Last.fm answers for 30 days, and shares your Last.fm key with the app so it's entered once.
+ListenBrainz (and Last.fm) answers for 30 days, using saved ones when ListenBrainz doesn't answer
+after 3 tries (flagged as `SAVED DATA` in the log; see [Worldwide data](docs/WORLDWIDE_DATA.md)),
+and shares your optional Last.fm key with the app so it's entered once.
 
 **The phone keeps what it can, so it stays fast and light on data:**
 
@@ -261,7 +265,8 @@ Last.fm answers for 30 days, and shares your Last.fm key with the app so it's en
   topped up every few hours with only what changed (rebuilt weekly).
 - **Playlists**: which songs each playlist has is kept on the phone, so Add to playlist shows
   its ticks at once; one cheap check finds what changed on the server (from any app).
-- **Last.fm** answers (popular songs, similar artists) are kept for a week.
+- **Worldwide data** (popular songs, similar artists from ListenBrainz or Last.fm) is kept for a
+  week.
 - **Your queue** and position come back after the app closes.
 - **Offline listens** are kept and sent when the server is back, so play counts catch up.
 - In the background Rakki lets go of its heavy parts (pictures, blur, the lyrics canvas) to
@@ -284,8 +289,10 @@ it works best with a clean library. In particular:
   queue and Daily Mixes all go by artist, and a joined or misspelled name becomes a separate
   artist.
 - **Album artist on every song**, so albums stay together and land under the right artist.
-- **Genre tags.** Daily Mixes group your music by genre (Jellyfin's genres plus Last.fm's
-  tags), so missing or odd genres make looser mixes.
+- **Genre tags.** Daily Mixes group your music by genre (Jellyfin's genres plus MusicBrainz's
+  tags through ListenBrainz, or Last.fm's), so missing or odd genres make looser mixes.
+- **MusicBrainz artist IDs** let ListenBrainz find each artist for sure (otherwise Rakki searches
+  by name). See [Worldwide data](docs/WORLDWIDE_DATA.md).
 - **MusicBrainz or Spotify IDs** for word-by-word lyrics from the Spicy Lyrics API: it looks
   songs up by Spotify ID, which the Rakki plugin finds through the song's MusicBrainz
   recording (tag with MusicBrainz Picard, or set a `Spotify` provider ID on the song).

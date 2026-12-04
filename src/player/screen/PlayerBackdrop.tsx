@@ -30,7 +30,7 @@ export function PlayerBackdrop({ track }: { track: BaseItem }) {
       {playerBackground === 'moving' ? (
         // The cover's colours flowing slowly behind everything (still with reduced motion).
         <FadeColor color={t.tint(tint)} style={{ overflow: 'hidden' }} pointerEvents="none">
-          <FlowingCover uri={artUri} motion={t.reduceMotion ? 0 : t.appearance.playerMotion} fade={SONG_FADE_MS} />
+          <FlowingCover uri={artUri} motion={t.reduceMotion ? 0 : t.appearance.playerMotion} fade={SONG_FADE_MS} followMusic />
           {away ? null : (
             <>
               <View style={[StyleSheet.absoluteFill, { backgroundColor: KAWARP_DIM }]} />
