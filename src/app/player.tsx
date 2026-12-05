@@ -1,5 +1,5 @@
-import { router, useFocusEffect, useIsFocused } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,7 +35,7 @@ import { RemotePlayer } from '@/player/screen/RemotePlayer';
 import { PlayerBackdrop } from '@/player/screen/PlayerBackdrop';
 import { PlayerActions } from '@/player/screen/PlayerActions';
 import { LandscapePlayer } from '@/player/screen/LandscapePlayer';
-import { allowTurning, lockPortrait } from '@/lib/orientation';
+import { useTurning } from '@/lib/orientation';
 
 /** How much of the lyrics card shows under the player before you scroll. */
 const PEEK = 64;
@@ -89,13 +89,7 @@ function LocalPlayer() {
   // Look → Now Playing → Turn for Full Screen: the player turns with the phone while it's on top;
   // leaving it stands the app upright again (lib/orientation.ts).
   const turn = t.appearance.turnFullScreen;
-  useFocusEffect(
-    useCallback(() => {
-      if (!turn) return;
-      allowTurning();
-      return lockPortrait;
-    }, [turn]),
-  );
+  useTurning(turn);
 
   if (!track) {
     return (
@@ -105,8 +99,10 @@ function LocalPlayer() {
     );
   }
 
-  // Held sideways: the full screen player (lyrics or the visualizer), like the desktop's.
-  if (turn && width > height) return <LandscapePlayer track={track} />;
+  // Held sideways: the full screen player (lyrics or the visualizer), like the desktop's. Only
+  // while it's on top: under the lyrics screen (which goes sideways itself) it would draw the
+  // lyrics a second time where nobody sees them.
+  if (turn && focused && width > height) return <LandscapePlayer track={track} />;
 
   const art = Math.min(width - t.space.xl * 2, 420);
   const favorite = track.UserData?.IsFavorite ?? false;

@@ -1,7 +1,7 @@
 import { Ionicons } from '@/ui/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { useAuth } from '@/auth/store';
 import { localArtUri } from '@/downloads/store';
 import { artColor } from '@/lib/blurhash';
 import { useScreenAwake } from '@/lib/keepAwake';
+import { useTurning } from '@/lib/orientation';
 import { useSwipeDown } from '@/ui/useSwipeDown';
 import { artistLine } from '@/lib/items';
 import { createPlaybackClock } from '@/lyrics/clock';
@@ -21,6 +22,7 @@ import { SyncPanel } from '@/lyrics/SyncPanel';
 import { LyricsStage, pickLyrics } from '@/lyrics/LyricsStage';
 import { ticksToSeconds } from '@/lib/format';
 import { PlayButton } from '@/player/PlayButton';
+import { LandscapePlayer } from '@/player/screen/LandscapePlayer';
 import { EngineSeekBar } from '@/player/SeekBar';
 import { usePlayer } from '@/player/store';
 import { useProgressSeconds } from '@/player/useProgress';
@@ -93,6 +95,14 @@ export default function LyricsScreen() {
   // The screen covers the app (no sheet): swiping down on the header or the controls closes it,
   // the screen following the finger like the player's sheet (the lyrics themselves scroll).
   const swipe = useSwipeDown();
+
+  // Look → Now Playing → Turn for Full Screen: held sideways, the lyrics go full screen like the
+  // player's (the same sideways player: cover and song on the left, the lyrics on the right).
+  // Upright again, this screen comes back as it was.
+  const { width, height } = useWindowDimensions();
+  const turn = t.appearance.turnFullScreen;
+  useTurning(turn);
+  if (turn && track && width > height) return <LandscapePlayer track={track} visualizer={visualizer} />;
 
   return (
     <Animated.View style={[{ flex: 1, backgroundColor: '#000' }, swipe.style]}>

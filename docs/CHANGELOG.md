@@ -6,6 +6,14 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.5.2 (2026-12-05)
+- **The lyrics screen turns sideways too.** With Look → Now Playing → Turn for Full Screen on,
+  turning the phone on the lyrics screen now gives the full screen lyrics (the cover, song and
+  controls on the left, the lyrics on the right, as in the sideways player); turn it upright and
+  the lyrics screen is back as it was. If you switched the lyrics screen to the visualizer, it
+  stays the visualizer sideways.
+- Going from the player to the lyrics no longer stands the phone upright on the way.
+
 ## 2.5.1 (2026-12-05)
 - **Fixed: "Something went wrong / undefined is not a function"** when turning the sideways
   player back upright (it could also show when Spicy lyrics closed). Since 2.3.0 the

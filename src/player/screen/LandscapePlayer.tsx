@@ -43,7 +43,8 @@ const SHOW = { duration: 340, easing: Easing.out(Easing.cubic) };
 /** The sung line sits a little above the middle: the screen is short sideways. */
 const ANCHOR = 0.36;
 
-export function LandscapePlayer({ track }: { track: BaseItem }) {
+/** `visualizer`: the visualizer even when the song has lyrics (the lyrics screen's switch). */
+export function LandscapePlayer({ track, visualizer = false }: { track: BaseItem; visualizer?: boolean }) {
   const t = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -158,7 +159,7 @@ export function LandscapePlayer({ track }: { track: BaseItem }) {
       </View>
 
       <View style={[styles.stage, { left: left + column + t.space.xl, right, top: insets.top, bottom: insets.bottom }]}>
-        {hasWords && lyrics ? (
+        {hasWords && lyrics && !visualizer ? (
           mode === 'spicy' ? (
             <SpicyLyrics
               key={`${track.Id}:${lyrics.kind}`}

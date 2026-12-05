@@ -1,9 +1,9 @@
 import { Ionicons } from '@/ui/Icon';
 import { AwayImage as Image } from '@/ui/AwayImage';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -15,7 +15,7 @@ import { useAuth } from '@/auth/store';
 import { artColor } from '@/lib/blurhash';
 import { tick } from '@/lib/haptics';
 import { useScreenAwake } from '@/lib/keepAwake';
-import { allowTurning, lockPortrait } from '@/lib/orientation';
+import { useTurning } from '@/lib/orientation';
 import { useSettings } from '@/settings/store';
 import { FlowingCover } from '@/spicy/Backdrop';
 import { KAWARP_DIM } from '@/spicy/Kawarp';
@@ -58,12 +58,7 @@ export default function VideoScreen() {
   const song = useVideoSong(video).data;
   useScreenAwake('video');
   // Turns with the phone while it's open; leaving it stands the app upright again.
-  useFocusEffect(
-    useCallback(() => {
-      allowTurning();
-      return lockPortrait;
-    }, []),
-  );
+  useTurning();
   // Held sideways, the screen lays itself out landscape (the rotated full screen is for upright).
   const landscape = width > height;
 
