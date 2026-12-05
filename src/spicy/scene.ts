@@ -1017,18 +1017,23 @@ export class SpicyScene {
    * instead of when the garbage collector gets round to them: it can't see their native memory,
    * so after the lyrics screen closed the app could sit hundreds of MB higher (2026-12 logs).
    * Pictures already drawn keep their own copies. Fonts and avatars belong to others.
+   *
+   * Not every native Skia object has dispose(), whatever the types say: mask filters (the glow's
+   * blurs) don't in react-native-skia 2.6.2, and calling it threw "undefined is not a function"
+   * as the scene closed, which took the whole app to the error screen (turning the sideways
+   * player upright, 2026-12-05). So each one is freed only if it can be, and nothing here throws.
    */
   dispose() {
-    this.sweep?.dispose();
+    free(this.sweep);
     this.sweep = null;
-    this.fade?.shader.dispose();
-    this.fade?.paint.dispose();
+    free(this.fade?.shader);
+    free(this.fade?.paint);
     this.fade = null;
-    for (const mf of this.blurCache.values()) mf.dispose();
+    for (const mf of this.blurCache.values()) free(mf);
     this.blurCache.clear();
-    this.paint.dispose();
-    this.glowPaint.dispose();
-    this.imagePaint.dispose();
+    free(this.paint);
+    free(this.glowPaint);
+    free(this.imagePaint);
     this.images.clear();
   }
 
@@ -1055,7 +1060,7 @@ export class SpicyScene {
           TileMode.Clamp,
         );
         mask.setShader(shader);
-        this.fade?.shader.dispose();
+        free(this.fade?.shader);
         this.fade = { key, paint: mask, shader, rect: this.fade?.rect ?? Skia.XYWHRect(0, 0, this.width, h) };
       }
       canvas.drawRect(this.fade.rect, this.fade.paint);
@@ -1225,7 +1230,7 @@ export class SpicyScene {
     this.stopB[0] = r; this.stopB[1] = g; this.stopB[2] = bl; this.stopB[3] = Math.max(0, Math.min(1, b));
     const shader = Skia.Shader.MakeLinearGradient(p0, p1, this.stops, null, TileMode.Clamp);
     this.paint.setShader(shader);
-    this.sweep?.dispose();
+    free(this.sweep);
     this.sweep = shader;
   }
 
@@ -1358,5 +1363,16 @@ function smallerFont(typeface: ReturnType<SkFont['getTypeface']>, size: number):
     return Skia.Font(typeface, size);
   } catch {
     return null;
+  }
+}
+
+/** Frees a Skia object's native memory now, when it has a way to (see SpicyScene.dispose). */
+function free(obj: { dispose?: unknown } | null | undefined) {
+  if (obj && typeof obj.dispose === 'function') {
+    try {
+      (obj.dispose as () => void).call(obj);
+    } catch {
+      // Already freed, or still in use: the garbage collector gets it instead.
+    }
   }
 }

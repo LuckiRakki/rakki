@@ -6,6 +6,13 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.5.1 (2026-12-05)
+- **Fixed: "Something went wrong / undefined is not a function"** when turning the sideways
+  player back upright (it could also show when Spicy lyrics closed). Since 2.3.0 the
+  Spicy lyrics free their drawing memory as they close, and one kind of object there (the glow's
+  blur) can't be freed that way on the phone; trying to threw the error. It's now left for the
+  app to clean up on its own, and closing the lyrics can no longer throw.
+
 ## 2.5.0 (2026-12-04)
 Desktop 2.5.0 has the same changes and comes with the next desktop build. The radio mark in
 History and Radio Minutes need the Rakki plugin 0.6.2 on your server; the rest works without it.
