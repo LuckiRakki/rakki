@@ -6,11 +6,14 @@
 // "Rakki: LOOKUPS"):
 // - every hour that had any lookups,
 // - after each Daily Mix run (just that run's lookups).
+// The same summaries are kept by the plugin in lookups.log (its data folder, newest last, about
+// the last 2 MB), shown on the plugin's page under Outside lookups (GET /Rakki/Lookups/Log).
 // Counts start over when Jellyfin restarts. GET /Rakki/Lookups returns the totals since then.
 
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -43,6 +46,39 @@ namespace Jellyfin.Plugin.Rakki.Lookups
         private static readonly Regex IdLike = new(
             @"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{20,}|[0-9A-Za-z]{22}|\d+)$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly object LogLock = new();
+        private const long MaxLogBytes = 2 * 1024 * 1024;
+
+        /// <summary>The plugin's own lookup log (lookups.log in its data folder).</summary>
+        public static string? LogPath =>
+            Plugin.Instance?.DataFolderPath is string dir ? Path.Combine(dir, "lookups.log") : null;
+
+        /// <summary>Adds a summary to the plugin's lookup log; past 2 MB the oldest half goes.</summary>
+        public static void Keep(string title, string summary)
+        {
+            var path = LogPath;
+            if (path == null) return;
+            lock (LogLock)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm} {title}: {summary}\n\n");
+                var info = new FileInfo(path);
+                if (info.Length > MaxLogBytes)
+                {
+                    var text = File.ReadAllText(path);
+                    var cut = text.IndexOf("\n\n", text.Length / 2, StringComparison.Ordinal);
+                    File.WriteAllText(path, cut < 0 ? string.Empty : text[(cut + 2)..]);
+                }
+            }
+        }
+
+        /// <summary>The plugin's lookup log, or empty.</summary>
+        public static string ReadLog()
+        {
+            var path = LogPath;
+            lock (LogLock) return path != null && File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+        }
 
         /// <summary>When counting started (Jellyfin's start).</summary>
         public static DateTime Since { get; } = DateTime.UtcNow;

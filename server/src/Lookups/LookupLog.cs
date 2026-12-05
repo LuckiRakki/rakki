@@ -1,5 +1,6 @@
-// Writes the hourly lookup summary to Jellyfin's log (see Lookups.cs), and serves the totals at
-// GET /Rakki/Lookups (admins only).
+// Writes the hourly lookup summary to Jellyfin's log and the plugin's lookups.log (see Lookups.cs),
+// and serves the totals at GET /Rakki/Lookups and the plugin's log at GET /Rakki/Lookups/Log
+// (admins only; the plugin's page shows both under Outside lookups).
 
 using System;
 using System.Collections.Generic;
@@ -37,7 +38,9 @@ namespace Jellyfin.Plugin.Rakki.Lookups
                 var hour = Lookups.Diff(_last);
                 _last = now;
                 if (hour.Count == 0) return;
-                _logger.LogInformation("Rakki: LOOKUPS in the last hour: {Summary}", Lookups.Describe(hour));
+                var summary = Lookups.Describe(hour);
+                _logger.LogInformation("Rakki: LOOKUPS in the last hour: {Summary}", summary);
+                Lookups.Keep("Last hour", summary);
             }
             catch (Exception e)
             {
@@ -71,5 +74,11 @@ namespace Jellyfin.Plugin.Rakki.Lookups
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult<LookupTotals> Totals() =>
             new LookupTotals { Since = DateTime.SpecifyKind(Lookups.Since, DateTimeKind.Utc), Counts = Lookups.Snapshot() };
+
+        /// <summary>The plugin's own lookup log (hourly and Daily Mix summaries), oldest first.</summary>
+        [HttpGet("Lookups/Log")]
+        [Produces(MediaTypeNames.Text.Plain)]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public ActionResult<string> Log() => Content(Lookups.ReadLog(), MediaTypeNames.Text.Plain);
     }
 }

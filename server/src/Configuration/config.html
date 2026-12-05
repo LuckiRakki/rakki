@@ -238,6 +238,18 @@
                     <span>Show logs</span>
                 </button>
                 <div id="RakkiLogsOut" style="margin-top:1em"></div>
+
+                <h2>Outside lookups</h2>
+                <p>
+                    Every request the plugin sends to other services (ListenBrainz, MusicBrainz, Last.fm,
+                    Spicy Lyrics, the lyrics scraper), per service and endpoint: requests sent, failed,
+                    answered from the plugin's cache, and saved answers used when a service was down.
+                    A summary is kept every hour that had lookups and after each Daily Mix build.
+                </p>
+                <button is="emby-button" type="button" id="RakkiLookups" class="raised block">
+                    <span>Show lookups</span>
+                </button>
+                <div id="RakkiLookupsOut" style="margin-top:1em"></div>
             </div>
         </div>
 
@@ -397,6 +409,31 @@
                     });
                 }
 
+                function showLookups() {
+                    var out = page.querySelector('#RakkiLookupsOut');
+                    out.innerHTML = '<p>Loading...</p>';
+                    Promise.all([
+                        ApiClient.getJSON(ApiClient.getUrl('Rakki/Lookups')),
+                        ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('Rakki/Lookups/Log'), dataType: 'text' })
+                    ]).then(function (r) {
+                        var totals = r[0], log = String(r[1] || '');
+                        var rows = (totals.Counts || []).map(function (c) {
+                            return '<tr><td>' + esc(c.Service) + '</td><td>' + esc(c.Endpoint) + '</td><td>' + c.Requests +
+                                '</td><td>' + c.Failed + '</td><td>' + c.Cached + '</td><td>' + c.Saved + '</td></tr>';
+                        }).join('');
+                        var entries = log.split('\n\n').filter(function (e) { return e.trim(); }).reverse();
+                        out.innerHTML =
+                            '<h3>Since Jellyfin started (' + esc(new Date(totals.Since).toLocaleString()) + ')</h3>' +
+                            (rows ? '<table style="width:100%;border-collapse:collapse;font-size:.9em"><thead><tr style="text-align:left">' +
+                                '<th>Service</th><th>Endpoint</th><th>Requests</th><th>Failed</th><th>Cached</th><th>Saved</th></tr></thead><tbody>' +
+                                rows + '</tbody></table>' : '<p>No lookups yet.</p>') +
+                            '<h3>Kept summaries (newest first)</h3>' +
+                            (entries.length ? '<pre style="white-space:pre-wrap;font-size:.85em">' + esc(entries.join('\n\n')) + '</pre>' : '<p>None yet: the first comes an hour after Jellyfin starts.</p>');
+                    }, function () {
+                        out.innerHTML = '<p>Couldn’t load the lookups.</p>';
+                    });
+                }
+
                 function showLog(name) {
                     var pre = page.querySelector('#RakkiLogText');
                     pre.textContent = 'Loading...';
@@ -432,6 +469,7 @@
                             poll(true);
                         });
                         page.querySelector('#RakkiLogs').addEventListener('click', showLogs);
+                        page.querySelector('#RakkiLookups').addEventListener('click', showLookups);
                         page.querySelector('#RakkiLogsOut').addEventListener('click', function (e) {
                             var a = e.target.closest('[data-log]');
                             if (!a) return;

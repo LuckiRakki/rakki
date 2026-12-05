@@ -203,7 +203,16 @@ namespace Jellyfin.Plugin.Rakki.DailyMix
             preview.MissingAnswers = _world.ListenBrainz.MissingAnswers - missingBefore;
             _logger.LogInformation("Rakki: built {Count} Daily Mixes for {Date} in {Seconds}s from {Source} ({Lb} ListenBrainz/MusicBrainz requests, {LastFm} Last.fm requests)",
                 preview.Mixes.Count, preview.Date, preview.Seconds, preview.Source, preview.ListenBrainzRequests, preview.LastFmRequests);
-            _logger.LogInformation("Rakki: LOOKUPS during the Daily Mix build for {Date}: {Summary}", preview.Date, Lookups.Lookups.Describe(Lookups.Lookups.Diff(lookupsBefore)));
+            var lookups = Lookups.Lookups.Describe(Lookups.Lookups.Diff(lookupsBefore));
+            _logger.LogInformation("Rakki: LOOKUPS during the Daily Mix build for {Date}: {Summary}", preview.Date, lookups);
+            try
+            {
+                Lookups.Lookups.Keep($"Daily Mix build for {preview.Date}", lookups);
+            }
+            catch (Exception e)
+            {
+                _logger.LogDebug(e, "Rakki: couldn't keep the lookup summary");
+            }
             if (preview.SavedAnswers > 0)
             {
                 // Flagged loudly: tonight's mixes partly stand on old answers.
