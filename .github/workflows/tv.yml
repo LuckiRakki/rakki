@@ -147,14 +147,17 @@ jobs:
 
       # Chromecast with Google TV and most TVs run 32-bit ARM apps; x86_64 is for the emulator.
       # The embedded code is built here too, so it carries the same build stamp.
+      # Android lint is skipped: it adds nothing to a sideloaded build, and with every library
+      # being checked it ran out of memory and left Gradle hanging (1.1.0's first build).
       - name: Build
+        timeout-minutes: 45
         working-directory: tv/android
         env:
           EXPO_TV: '1'
           RAKKI_UPDATE: ${{ github.run_number }}
           RAKKI_COMMIT: ${{ github.sha }}
           RAKKI_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease --no-daemon
 
       - name: Collect the .apk
         id: apk

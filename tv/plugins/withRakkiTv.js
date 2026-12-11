@@ -1,6 +1,7 @@
 // Android settings Rakki TV needs that app.json can't say:
 // - Jellyfin servers at home are usually plain http (http://192.168.x.x:8096), which Android
 //   blocks unless the app allows it.
+// - Release builds skip Android lint (it ran out of memory in CI and left Gradle hanging).
 // - Release builds are signed with the key in android/keystore.properties when the build makes
 //   one (the GitHub workflow does, from repository secrets), else with the debug key.
 const { withAndroidManifest, withAppBuildGradle } = require('expo/config-plugins');
@@ -15,6 +16,10 @@ function withCleartext(config) {
 }
 
 const SIGNING = `
+// Rakki TV: no lint pass in release builds (a sideloaded app; it ran out of memory in CI).
+android.lint.checkReleaseBuilds = false
+android.lint.abortOnError = false
+
 // Rakki TV: release key from keystore.properties when present (see plugins/withRakkiTv.js).
 def rakkiKeystore = rootProject.file("keystore.properties")
 if (rakkiKeystore.exists()) {
