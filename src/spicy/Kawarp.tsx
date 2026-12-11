@@ -17,15 +17,18 @@ import {
   type SkImage,
 } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming, Easing, type SharedValue } from 'react-native-reanimated';
 
 /** The blurred picture's side, in pixels, as in Kawarp (it's a blur: small is enough). */
 const SIZE = 128;
 /** Kawarp's 8 Kawase passes (offsets 0.5 to 7.5 texels) spread about as far as this Gaussian. */
 const SIGMA = 13;
-/** Drawn at half the screen's resolution and stretched, like the desktop's (it's a blur). */
-const SCALE = 0.5;
+/**
+ * Drawn at half the screen's resolution and stretched, like the desktop's (it's a blur). A TV
+ * (Rakki for Google TV) draws a quarter: its screen has more pixels and a slower chip.
+ */
+const SCALE = Platform.isTV ? 0.25 : 0.5;
 /** Movement 1× flows like the desktop's Lively setting. */
 const SPEED = 0.5;
 

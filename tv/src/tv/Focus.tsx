@@ -19,7 +19,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useFocusEffect } from 'expo-router';
 
 import { useTheme } from '@/ui/theme';
-import { useShell } from '~/tv/shell';
+import { usePageShown, useShell } from '~/tv/shell';
 import { TV } from '~/tv/ui';
 
 type Focusable = View & { requestTVFocus?: () => void };
@@ -99,7 +99,7 @@ export interface FocusProps {
   ring?: boolean;
   /** A name unique on this screen: what Back comes back to. */
   memo?: string;
-  /** Focused when it appears (unless the rail has focus). */
+  /** Focused when it appears (unless the rail has focus or its page is hidden). */
   preferred?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -117,6 +117,7 @@ export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
   const ref = useRef<Focusable>(null);
   useImperativeHandle(outer, () => ref.current as Focusable);
   const scope = useContext(ScopeContext);
+  const shown = usePageShown();
   useEffect(() => (memo && scope ? scope.register(memo, ref) : undefined), [memo, scope]);
   const scale = useSharedValue(1);
   const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
@@ -129,7 +130,7 @@ export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
       onLongPress={onLongPress}
       disabled={disabled}
       // A page switched in under the rail doesn't pull focus off the rail.
-      hasTVPreferredFocus={preferred && !useShell.getState().railFocused}
+      hasTVPreferredFocus={preferred && shown && !useShell.getState().railFocused}
       accessibilityLabel={accessibilityLabel}
       scrollSnapAlign={snap}
       onFocus={() => {

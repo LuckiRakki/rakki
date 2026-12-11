@@ -1,7 +1,7 @@
 import { Canvas, Picture, Skia, useFont, type SkImage, type SkPicture } from '@shopify/react-native-skia';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
@@ -32,6 +32,12 @@ const SETTLE_MS = 1500;
 const KEEP_PICTURES = 4;
 /** While resting, how often to look for play, a touch or a seek. */
 const REST_CHECK_MS = 50;
+/**
+ * A TV (Rakki for Google TV) that can't keep up with every frame draws every other one: a steady
+ * 30 frames a second looks smoother than 60 with stutters. Judged on the last half second of frames.
+ */
+const STEADY = Platform.isTV;
+const SLOW_FRAME_MS = 22;
 
 /** Frees old pictures on the UI thread, the one that draws them. Freeing them from JavaScript
  *  could land while the screen was still drawing one (a malloc crash right after a lyrics
@@ -110,7 +116,22 @@ export function SpicyLyricsView({
     // up and the phone ran out of memory mid-draw (the crash reports: Skia failing to allocate in
     // drawText). Old pictures are freed as soon as the screen can't still be showing them.
     const old: SkPicture[] = [];
+    let avg = 1000 / 60;
+    let skip = false;
+    let odd = false;
     const frame = (t: number) => {
+      if (STEADY) {
+        odd = !odd;
+        if (skip && odd) {
+          raf = requestAnimationFrame(frame);
+          return;
+        }
+        // Once it's slow it stays at 30 for this song (the next song judges again).
+        if (last && !skip) {
+          avg += (Math.min(t - last, 100) - avg) / 30;
+          if (avg > SLOW_FRAME_MS) skip = true;
+        }
+      }
       const dt = last ? Math.min(t - last, 100) / 1000 : 0;
       last = t;
       const ms = nowMs();

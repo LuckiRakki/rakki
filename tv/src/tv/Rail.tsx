@@ -27,7 +27,7 @@ const ITEMS: { key: Section; icon: React.ComponentProps<typeof Ionicons>['name']
 ];
 
 /** Moving through the rail switches the page after this pause (so passing by doesn't load each). */
-const SWITCH_MS = 220;
+const SWITCH_MS = 140;
 
 export function Rail() {
   const t = useTheme();

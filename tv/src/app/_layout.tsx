@@ -21,6 +21,8 @@ import { watchRadio } from '@/radio/live';
 import { startStationSync } from '@/radio/stationSync';
 import { ensureSearchIndex } from '@/search/index';
 import { loadRecentSearches } from '@/search/recent';
+import { checkForUpdate } from '@/lib/updates';
+import { prefetchMusicVideos } from '@/video/musicVideos';
 import { backdropScreenLayout, useBackdropClock } from '@/ui/AppBackdrop';
 import { ICON_FONT } from '@/ui/Icon';
 import { useModalTracker } from '@/ui/nav';
@@ -132,7 +134,15 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
     // Radio stations you added on your other Rakki apps (radio/stationSync.ts).
     const client = useAuth.getState().client;
     if (client) void startStationSync(client);
+    // Menus offer a song's music video from what's already loaded.
+    prefetchMusicVideos();
   }, [userId]);
+
+  // Over-the-air updates (like the phone's): a new one downloads in the background and Rakki
+  // offers to restart into it (lib/updates.ts; published by tv.yml on the "tv" channel).
+  useEffect(() => {
+    void checkForUpdate();
+  }, []);
 
   useEffect(() => {
     watchRadio();
@@ -167,6 +177,8 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
               <Stack.Screen name="genre/[name]" />
               <Stack.Screen name="player" />
               <Stack.Screen name="queue" />
+              <Stack.Screen name="video" />
+              <Stack.Screen name="devices" />
               <Stack.Screen name="add-account" />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>

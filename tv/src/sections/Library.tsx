@@ -1,15 +1,16 @@
 // Your Library: chips across the top (Playlists, Mixes, Albums, Artists, Songs, Genres), a sort
 // pill, and a grid of covers (or a list of songs). Long lists load more as you move down.
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { FlatList, useWindowDimensions, View } from 'react-native';
 
 import type { BaseItem } from '@/api/jellyfin';
-import { useAlbumArtists, useAlbums, useDailyMixes, useGenreCounts, usePlaylists, useTracks } from '@/api/queries';
+import { useAlbumArtists, useAlbums, useDailyMixes, useGenreCounts, useMusicVideos, usePlaylists, useTracks } from '@/api/queries';
 import { SORTS, sortFor, useLibraryView, type LibraryTab } from '@/library/view';
 import { displayName, mixArtists } from '@/lib/mixes';
 import { openMenu } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
+import { newestVideos } from '@/video/musicVideos';
 import { PillButton } from '~/tv/Buttons';
 import { Card, CardPlaceholder } from '~/tv/Card';
 import { Focus } from '~/tv/Focus';
@@ -17,6 +18,7 @@ import { GenreCard } from '~/tv/GenreCard';
 import { playSongs } from '~/tv/play';
 import { TVFocusGuideView } from '~/tv/platform';
 import { TrackRow, TrackRowsPlaceholder } from '~/tv/TrackRow';
+import { VideoCard } from '~/tv/VideoCard';
 import { TT, TV } from '~/tv/ui';
 import { LikedTile, openItemPage } from '~/sections/Home';
 
@@ -27,6 +29,7 @@ const CHIPS: { key: LibraryTab; label: string }[] = [
   { key: 'artists', label: 'Artists' },
   { key: 'songs', label: 'Songs' },
   { key: 'genres', label: 'Genres' },
+  { key: 'videos', label: 'Videos' },
 ];
 const COLUMNS = 5;
 const INK = '#0B0B0D';
@@ -38,7 +41,7 @@ export function Library() {
   const tab: LibraryTab = CHIPS.some((c) => c.key === view.tab) ? view.tab : 'albums';
   const sort = sortFor(view, tab);
   const { width } = useWindowDimensions();
-  const inner = width - TV.content - TV.edgeX;
+  const inner = width - TV.pageLeft - TV.content - TV.edgeX;
   const size = Math.floor((inner - (COLUMNS - 1) * TV.gap) / COLUMNS);
 
   const cycleSort = () => {
@@ -64,6 +67,8 @@ export function Library() {
           <Songs sortBy={sort.sortBy} sortOrder={sort.sortOrder} seed={view.shuffleSeed} />
         ) : tab === 'genres' ? (
           <Genres width={inner} />
+        ) : tab === 'videos' ? (
+          <Videos width={inner} />
         ) : (
           <Grid tab={tab} sortBy={sort.sortBy} sortOrder={sort.sortOrder} seed={view.shuffleSeed} size={size} />
         )}
@@ -72,10 +77,27 @@ export function Library() {
   );
 }
 
+/** Moving along the chips switches the list once you stop on one (passing by loads nothing). */
+const CHIP_REST_MS = 250;
+
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const t = useTheme();
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(rest.current ?? undefined), []);
   return (
-    <Focus ring={false} grow={1.05} onPress={onPress} onFocus={onPress} accessibilityLabel={label}>
+    <Focus
+      ring={false}
+      grow={1.05}
+      onPress={() => {
+        clearTimeout(rest.current ?? undefined);
+        onPress();
+      }}
+      onFocus={() => {
+        clearTimeout(rest.current ?? undefined);
+        rest.current = setTimeout(onPress, CHIP_REST_MS);
+      }}
+      onBlur={() => clearTimeout(rest.current ?? undefined)}
+      accessibilityLabel={label}>
       {(focused) => (
         <View
           style={{
@@ -202,6 +224,33 @@ function Songs({ sortBy, sortOrder, seed }: { sortBy: string; sortOrder: string;
           onLongPress={() => openMenu(item)}
         />
       )}
+    />
+  );
+}
+
+function Videos({ width }: { width: number }) {
+  const t = useTheme();
+  const q = useMusicVideos();
+  const columns = 4;
+  const w = Math.floor((width - (columns - 1) * TV.gap) / columns);
+  if (q.data && !q.data.length) {
+    return (
+      <TT variant="body" color={t.colors.textMuted} style={{ marginLeft: TV.content, marginTop: 20 }}>
+        No music videos yet. Add a Music Videos library on your Jellyfin server and they show up here.
+      </TT>
+    );
+  }
+  return (
+    <FlatList
+      data={newestVideos(q.data, 1000)}
+      key={`videos:${columns}`}
+      numColumns={columns}
+      keyExtractor={(v) => v.Id}
+      columnWrapperStyle={{ gap: TV.gap }}
+      contentContainerStyle={{ paddingLeft: TV.content, paddingRight: TV.edgeX, paddingTop: 14, paddingBottom: TV.edgeY + 40, gap: 24 }}
+      showsVerticalScrollIndicator={false}
+      removeClippedSubviews={false}
+      renderItem={({ item }) => <VideoCard video={item} width={w} memo={`video:${item.Id}`} />}
     />
   );
 }

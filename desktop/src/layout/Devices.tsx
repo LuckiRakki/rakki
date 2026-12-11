@@ -15,7 +15,7 @@ import { ChevronDown, Monitor, MonitorSpeaker, Smartphone, X } from '~/ui/icons'
 
 const REFRESH_MS = 4000;
 
-export const isPhone = (d: { name: string }) => /iphone|ipad|ios|android|phone/i.test(d.name);
+export const isPhone = (d: { name: string }) => !/\btv\b|television/i.test(d.name) && /iphone|ipad|ios|android|phone/i.test(d.name);
 
 /** The player bar's button: opens Connect in the right sidebar. */
 export function DevicesButton() {

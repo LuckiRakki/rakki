@@ -6,17 +6,20 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import type { BaseItem } from '@/api/jellyfin';
+import { useMusicVideos } from '@/api/queries';
 import { displayName } from '@/lib/mixes';
 import { useRecentSearches } from '@/search/recent';
 import { useSearchResults } from '@/search/useSearch';
 import { openMenu } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
+import { searchVideos } from '@/video/musicVideos';
 import { Card } from '~/tv/Card';
 import { Field } from '~/tv/Field';
 import { Focus } from '~/tv/Focus';
 import { playSongs } from '~/tv/play';
 import { Shelf } from '~/tv/Shelf';
 import { TrackRow } from '~/tv/TrackRow';
+import { VIDEO_W, VideoCard } from '~/tv/VideoCard';
 import { TT, TV } from '~/tv/ui';
 import { openItemPage } from '~/sections/Home';
 
@@ -28,6 +31,8 @@ export function Search() {
   const results = useSearchResults(term, 'all', { settleMs: 300 });
   const recents = useRecentSearches((s) => s.items);
   const r = results.data;
+  const allVideos = useMusicVideos().data;
+  const videos = searchVideos(term, allVideos);
   const typed = term.trim().length > 0;
 
   const open = (item: BaseItem) => {
@@ -107,8 +112,9 @@ export function Search() {
           ) : null}
           {r.artists.length ? <Shelf title="Artists" data={r.artists} edge={EDGE} round keyOf={(x) => x.Id} render={card('artist', true)} /> : null}
           {r.albums.length ? <Shelf title="Albums" data={r.albums} edge={EDGE} keyOf={(x) => x.Id} render={card('album')} /> : null}
+          {videos.length ? <Shelf title="Music Videos" data={videos} edge={EDGE} size={VIDEO_W} keyOf={(x) => x.Id} render={(v) => <VideoCard key={v.Id} video={v} memo={`video:${v.Id}`} />} /> : null}
           {r.playlists.length ? <Shelf title="Playlists" data={r.playlists} edge={EDGE} keyOf={(x) => x.Id} render={card('playlist')} /> : null}
-          {!r.songs.length && !r.artists.length && !r.albums.length && !r.playlists.length && !results.waiting ? (
+          {!r.songs.length && !r.artists.length && !r.albums.length && !r.playlists.length && !videos.length && !results.waiting ? (
             <TT variant="body" color={t.colors.textMuted} style={{ marginLeft: EDGE }}>
               Nothing found for “{term.trim()}”.
             </TT>

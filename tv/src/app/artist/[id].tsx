@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 
 import type { BaseItem } from '@/api/jellyfin';
-import { useAppearsOn, useArtistAlbums, useArtistPictures, useArtistPopular, useItem, useSimilar, useTopTracks } from '@/api/queries';
+import { useAppearsOn, useArtistAlbums, useArtistPictures, useArtistPopular, useItem, useMusicVideos, useSimilar, useTopTracks } from '@/api/queries';
 import { startRadio } from '@/library/actions';
 import { artistMbidOf } from '@/lib/listenbrainz';
 import { partOf, useReveal } from '@/lib/reveal';
@@ -13,12 +13,14 @@ import { useSettings } from '@/settings/store';
 import { Artwork } from '@/ui/Artwork';
 import { openMenu } from '@/ui/overlays';
 import { Reveal } from '@/ui/Reveal';
+import { videosByArtist } from '@/video/musicVideos';
 import { IconButton, PillButton } from '~/tv/Buttons';
 import { Card } from '~/tv/Card';
 import { DetailPage, LEFT, listPadding } from '~/tv/DetailPage';
 import { playItem, playSongs } from '~/tv/play';
 import { Shelf } from '~/tv/Shelf';
 import { TrackRow, TrackRowsPlaceholder } from '~/tv/TrackRow';
+import { VIDEO_W, VideoCard } from '~/tv/VideoCard';
 import { TT } from '~/tv/ui';
 import { openItemPage } from '~/sections/Home';
 
@@ -31,6 +33,7 @@ export default function ArtistScreen() {
   const appearsOn = useAppearsOn(id);
   const similar = useSimilar(id);
   const top = useTopTracks(id);
+  const allVideos = useMusicVideos();
   const world = useArtistPopular(id, a?.Name, artistMbidOf(a));
   const popularSort = useSettings((s) => s.popularSort);
   const playing = usePlayer((s) => s.playing);
@@ -39,9 +42,11 @@ export default function ArtistScreen() {
   const worldList = world.data?.list.map((x) => x.track);
   const popular = (popularSort === 'lastfm' && worldList?.length ? worldList : top.data)?.slice(0, 5);
   const popularPart = popularSort === 'lastfm' && world.isLoading ? 'loading' : partOf(popular, { failed: top.isError });
-  const [popularStep, albumsStep, appearsStep, similarStep] = useReveal([
+  const videos = videosByArtist(a?.Name, allVideos.data);
+  const [popularStep, albumsStep, videosStep, appearsStep, similarStep] = useReveal([
     popularPart,
     partOf(albums.data, { failed: albums.isError }),
+    allVideos.data ? (videos.length ? 'ready' : 'empty') : allVideos.isError ? 'empty' : 'waiting',
     partOf(appearsOn.data, { failed: appearsOn.isError, reserve: false }),
     partOf(similar.data, { failed: similar.isError, reserve: false }),
   ]);
@@ -121,6 +126,7 @@ export default function ArtistScreen() {
           </View>
         </Reveal>
         <Shelf title="Discography" step={albumsStep} data={albums.data} edge={0} keyOf={(x) => x.Id} render={card('album')} />
+        <Shelf title="Music Videos" step={videosStep} data={videos} edge={0} size={VIDEO_W} keyOf={(x) => x.Id} render={(v) => <VideoCard key={v.Id} video={v} memo={`video:${v.Id}`} />} />
         <Shelf title="Appears On" step={appearsStep} data={appearsOn.data} edge={0} keyOf={(x) => x.Id} render={card('appears')} />
         <Shelf title="Fans Also Like" step={similarStep} data={similar.data} edge={0} round keyOf={(x) => x.Id} render={card('similar')} />
       </ScrollView>

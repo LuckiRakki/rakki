@@ -11,6 +11,7 @@ import {
   usePlaylists,
   useRecentlyAdded,
   useRecentlyPlayed,
+  useMusicVideos,
   useRediscover,
   useTopArtists,
 } from '@/api/queries';
@@ -18,12 +19,14 @@ import { greeting } from '@/lib/format';
 import { displayName, mixArtists } from '@/lib/mixes';
 import { partOf, useReveal } from '@/lib/reveal';
 import { homeOrder, useStations } from '@/radio/stations';
+import { newestVideos } from '@/video/musicVideos';
 import { LikedArt } from '@/ui/LikedArt';
 import { openMenu } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { Card } from '~/tv/Card';
 import { Shelf } from '~/tv/Shelf';
 import { StationCard } from '~/tv/StationCard';
+import { VIDEO_W, VideoCard } from '~/tv/VideoCard';
 import { TT, TV } from '~/tv/ui';
 
 const EDGE = TV.content;
@@ -76,6 +79,7 @@ export function Home() {
   const added = useRecentlyAdded();
   const most = useMostPlayed();
   const rediscover = useRediscover();
+  const videos = useMusicVideos();
   const artists = useTopArtists();
 
   const steps = useReveal([
@@ -87,6 +91,7 @@ export function Home() {
     partOf(most.data, { failed: most.isError, reserve: false }),
     partOf(rediscover.data, { failed: rediscover.isError, reserve: false }),
     partOf(artists.data, { failed: artists.isError, reserve: false }),
+    partOf(videos.data, { failed: videos.isError, reserve: false }),
   ]);
 
   const name = me.data?.Name;
@@ -160,6 +165,15 @@ export function Home() {
             onLongPress={() => openMenu(item)}
           />
         )}
+      />
+      <Shelf
+        title="Music Videos"
+        step={steps[8]}
+        data={newestVideos(videos.data)}
+        edge={EDGE}
+        size={VIDEO_W}
+        keyOf={(x) => x.Id}
+        render={(v) => <VideoCard key={v.Id} video={v} memo={`video:${v.Id}`} />}
       />
     </ScrollView>
   );

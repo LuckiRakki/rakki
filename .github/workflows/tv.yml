@@ -1,9 +1,16 @@
-name: Google TV build (.apk)
+name: Google TV (update + .apk)
 
-# Rakki for Google TV / Android TV (tv/): checks types and lint, builds a release .apk and puts it
-# on the "tv-latest" pre-release (the newest build replaces the last; pre-release, so the
-# desktop app's "latest release" stays the desktop one). Runs when tv/ changes, on any branch,
-# or by hand (Actions → "Google TV build" → Run workflow).
+# Rakki for Google TV (tv/). Every push that changes it (or the phone code it shares) is
+# checked, then:
+# - published as an over-the-air update on the "tv" channel (EAS Update, the phone's project;
+#   needs the EXPO_TOKEN secret). Installed TVs download it when Rakki opens and offer to
+#   restart into it, like the phone. Updates only reach .apks with the same runtimeVersion
+#   (tv/app.json).
+# - built as a new .apk when runtimeVersion changes (or by hand: Actions → this workflow → Run
+#   workflow). The .apk goes on the "tv-latest" pre-release (the newest replaces the last;
+#   pre-release, so the desktop app's "latest release" stays the desktop one).
+# A native change (dependencies, app.json, config plugins, native modules) without a new
+# runtimeVersion fails the check (tv/scripts/native-check.js).
 #
 # Signing: if the repository has the TV_KEYSTORE_BASE64, TV_KEYSTORE_PASSWORD, TV_KEY_ALIAS and
 # TV_KEY_PASSWORD secrets, the .apk is signed with that key; otherwise with the Android template's
@@ -13,18 +20,85 @@ on:
   push:
     paths:
       - 'tv/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'modules/**'
       - '.github/workflows/tv.yml'
   workflow_dispatch:
 
 concurrency:
   group: tv-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.native.outputs.build }}
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo lint
+      - name: New .apk needed?
+        id: native
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          OUT=$(node scripts/native-check.js "$BEFORE")
+          echo "$OUT"
+          if [ "$MANUAL" = "true" ]; then OUT="build=true"; fi
+          echo "$OUT" >> "$GITHUB_OUTPUT"
+
+  update:
+    needs: check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+      - run: npm ci
+      - name: Publish update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_TV: '1'
+          RAKKI_UPDATE: ${{ github.run_number }}
+          RAKKI_COMMIT: ${{ github.sha }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::warning::EXPO_TOKEN secret is not set; skipping the update."
+            exit 0
+          fi
+          npx eas-cli@latest update \
+            --channel tv \
+            --environment production \
+            --platform android \
+            --message "TV: $(git log -1 --pretty=%s)" \
+            --non-interactive
+
   apk:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -44,26 +118,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npx expo lint
-
-      # Which run built it, for Settings → About.
-      - name: Stamp the build
-        run: |
-          node -e '
-            const fs = require("fs");
-            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
-            app.expo.extra = { ...(app.expo.extra ?? {}), build: { update: Number(process.env.RUN), commit: process.env.SHA.slice(0, 7) } };
-            app.expo.android.versionCode = Number(process.env.RUN);
-            fs.writeFileSync("app.json", JSON.stringify(app, null, 2));
-          '
-        env:
-          RUN: ${{ github.run_number }}
-          SHA: ${{ github.sha }}
 
       - run: npx expo prebuild --platform android --clean --no-install
         env:
           EXPO_TV: '1'
+          RAKKI_UPDATE: ${{ github.run_number }}
+          RAKKI_COMMIT: ${{ github.sha }}
+          RAKKI_VERSION_CODE: ${{ github.run_number }}
 
       # Release builds with Skia and Reanimated need more than the template's 2 GB.
       - run: sed -i 's/-Xmx2048m/-Xmx6g/' android/gradle.properties
@@ -85,8 +146,14 @@ jobs:
           } > android/keystore.properties
 
       # Chromecast with Google TV and most TVs run 32-bit ARM apps; x86_64 is for the emulator.
+      # The embedded code is built here too, so it carries the same build stamp.
       - name: Build
         working-directory: tv/android
+        env:
+          EXPO_TV: '1'
+          RAKKI_UPDATE: ${{ github.run_number }}
+          RAKKI_COMMIT: ${{ github.sha }}
+          RAKKI_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 --no-daemon
 
       - name: Collect the .apk
@@ -111,7 +178,7 @@ jobs:
           FILE: ${{ steps.apk.outputs.file }}
           VERSION: ${{ steps.apk.outputs.version }}
         run: |
-          NOTES="Rakki for Google TV $VERSION (build ${{ github.run_number }}, ${GITHUB_SHA::7}, branch ${GITHUB_REF_NAME}). Sideload: see tv/README.md."
+          NOTES="Rakki for Google TV $VERSION (build ${{ github.run_number }}, ${GITHUB_SHA::7}, branch ${GITHUB_REF_NAME}). Sideload: see tv/README.md. Smaller fixes arrive as over-the-air updates."
           git tag -f tv-latest "$GITHUB_SHA"
           git push -f origin tv-latest
           if gh release view tv-latest >/dev/null 2>&1; then

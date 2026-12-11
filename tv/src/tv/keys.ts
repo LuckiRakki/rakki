@@ -5,6 +5,7 @@ import { useCallback } from 'react';
 
 import { engine, systemHandlesMediaKeys } from '@/player/engine';
 import { usePlayer } from '@/player/store';
+import { useVideoSession } from '@/video/session';
 import { useTVEventHandler, type HWEvent } from '~/tv/platform';
 
 const UP = 1;
@@ -21,7 +22,8 @@ export function seekBy(seconds: number) {
 
 export function useMediaKeys() {
   const handle = useCallback((e: HWEvent) => {
-    if (e.eventKeyAction !== UP) return;
+    // A music video playing answers them itself (app/video.tsx).
+    if (e.eventKeyAction !== UP || useVideoSession.getState().video) return;
     const p = usePlayer.getState();
     if (!p.queue.length) return;
     switch (e.eventType) {

@@ -12,8 +12,10 @@ export const TV = {
   /** The navigation rail, closed (icons) and open (names). */
   rail: 92,
   railOpen: 248,
-  /** Where pages start, right of the closed rail. */
-  content: 112,
+  /** Pages start right of the closed rail (so moving right from the rail always finds them)… */
+  pageLeft: 92,
+  /** …and their content starts this far in from there (112 from the screen's edge). */
+  content: 20,
   /** Focus: a white ring this far outside, and the focused card a little bigger. */
   ring: 3,
   ringGap: 3,

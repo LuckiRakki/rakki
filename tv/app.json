@@ -1,8 +1,8 @@
 {
   "expo": {
     "name": "Rakki",
-    "slug": "rakki-tv",
-    "version": "1.0.0",
+    "slug": "rakki",
+    "version": "1.1.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "scheme": "rakkitv",
@@ -47,6 +47,13 @@
       ],
       "expo-sqlite",
       [
+        "expo-video",
+        {
+          "supportsPictureInPicture": false,
+          "supportsBackgroundPlayback": false
+        }
+      ],
+      [
         "@react-native-tvos/config-tv",
         {
           "isTV": true,
@@ -62,7 +69,20 @@
       "tsconfigPaths": false
     },
     "extra": {
-      "router": {}
+      "router": {},
+      "eas": {
+        "projectId": "6ae8a4dc-a2f5-4e8e-a799-7f9bb3d6e8fc"
+      }
+    },
+    "owner": "luckirakki",
+    "runtimeVersion": "tv-1",
+    "updates": {
+      "url": "https://u.expo.dev/6ae8a4dc-a2f5-4e8e-a799-7f9bb3d6e8fc",
+      "requestHeaders": {
+        "expo-channel-name": "tv"
+      },
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

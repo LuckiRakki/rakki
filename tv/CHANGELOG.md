@@ -1,5 +1,22 @@
 # Rakki for Google TV
 
+## 1.1.0 (2026-12-11)
+
+- Fixed: moving onto the side bar could leave you stuck there (Right did nothing and the bar
+  stayed open). Each page is now its own area right of the bar, and Right always gets back in.
+- Switching pages from the side bar is quick: pages are kept once shown (the rest are made in
+  the background after launch); Your Library's tabs switch when you stop on one.
+- Lyrics: lighter on TV chips (no per-line blur by default, a quarter-resolution moving
+  background, and a steady 30 frames a second when the TV can't keep 60). Pick Compact,
+  Default, Large or Huge, Left or Centered, and Spicy or Regular at the top right of the player.
+  After a few seconds everything but the lyrics fades and they move to the middle.
+- Music videos: a shelf on Home, a Videos tab in Your Library, on artist pages, in search and in
+  a song's menu (Watch Music Video), with a full-screen player and Up next.
+- Over-the-air updates like the phone's: new versions download when Rakki opens and it offers
+  to restart (Settings → Check for Updates). A new .apk is only needed for native changes.
+- Devices (Settings): bring music from your phone or computer to the TV, or send the TV's there.
+  The TV names itself as a TV, so your phone and computer show it as one.
+
 ## 1.0.0 (2026-12-11)
 
 - First version: sign in (Quick Connect or password, more than one account), Home shelves (Jump

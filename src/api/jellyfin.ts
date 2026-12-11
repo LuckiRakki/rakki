@@ -229,7 +229,9 @@ export function normalizeServerUrl(input: string): string {
 }
 
 function deviceName(): string {
-  return Device.deviceName ?? Device.modelName ?? 'Rakki';
+  const name = Device.deviceName ?? Device.modelName ?? 'Rakki';
+  // Rakki for Google TV says it's a TV, so your other Rakki apps show it as one (ui/DeviceSheet.tsx).
+  return Device.deviceType === Device.DeviceType.TV && !/\btv\b/i.test(name) ? `${name} (TV)` : name;
 }
 
 function authHeader(deviceId: string, token?: string): string {

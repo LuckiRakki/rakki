@@ -34,4 +34,7 @@ npm run typecheck && npm run lint
 EXPO_TV=1 npx expo prebuild --platform android   # then build android/ with Gradle
 ```
 
-The `.apk` is built by `.github/workflows/tv.yml` on every push that changes `tv/`.
+`.github/workflows/tv.yml` publishes every push that changes `tv/` (or the shared code) as an
+over-the-air update on the `tv` channel, and builds a new `.apk` when `runtimeVersion` in
+`app.json` changes. Change `runtimeVersion` whenever something native changes (dependencies,
+config plugins, app.json); the workflow stops you if you forget.

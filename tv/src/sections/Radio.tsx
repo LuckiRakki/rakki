@@ -13,7 +13,7 @@ export function Radio() {
   const t = useTheme();
   const { width } = useWindowDimensions();
   const stations = homeOrder(useStations((s) => s.stations));
-  const size = Math.floor((width - TV.content - TV.edgeX - TV.gap * (COLUMNS - 1)) / COLUMNS);
+  const size = Math.floor((width - TV.pageLeft - TV.content - TV.edgeX - TV.gap * (COLUMNS - 1)) / COLUMNS);
 
   return (
     <ScrollView

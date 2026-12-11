@@ -7,7 +7,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { signOut, switchAccount } from '@/auth/actions';
 import { accountKey, useAuth } from '@/auth/store';
 import { useAppearance } from '@/appearance/store';
-import { appVersion, buildStamp } from '@/lib/updates';
+import { appVersion, buildStamp, checkForUpdate } from '@/lib/updates';
 import { BITRATE_OPTIONS, useSettings } from '@/settings/store';
 import { Ionicons } from '@/ui/Icon';
 import { useTheme } from '@/ui/theme';
@@ -132,6 +132,16 @@ export function Settings() {
           <Row icon="add" label="Add Account" memo="add-account" onPress={() => router.push('/add-account')} />
         </Group>
 
+        <Group title="Devices">
+          <Row
+            icon="tv-outline"
+            label="Devices"
+            detail="Bring music from your phone or computer to this TV, or send it there"
+            memo="devices"
+            onPress={() => router.push('/devices')}
+          />
+        </Group>
+
         <Group title="Playback">
           <Row
             label="Streaming Quality"
@@ -153,6 +163,13 @@ export function Settings() {
             value={onOff(s.autoplay)}
             memo="autoplay"
             onPress={() => s.set('autoplay', !s.autoplay)}
+          />
+          <Row
+            label="Autoplay Music Videos"
+            detail="When a music video ends, play the next one"
+            value={onOff(s.videoAutoplay)}
+            memo="video-autoplay"
+            onPress={() => s.set('videoAutoplay', !s.videoAutoplay)}
           />
           <Row
             label="Count Radio Plays"
@@ -201,6 +218,7 @@ export function Settings() {
             memo="about"
             onPress={() => undefined}
           />
+          <Row icon="refresh" label="Check for Updates" detail="New versions also download by themselves when Rakki opens" memo="updates" onPress={() => void checkForUpdate(false)} />
         </Group>
       </View>
     </ScrollView>

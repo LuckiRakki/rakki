@@ -22,9 +22,15 @@ const ICONS: Record<DeviceChoiceKey, IconName> = {
   takeOver: 'phone-portrait-outline',
 };
 
-/** A phone or tablet by its name, else a computer. */
+/** A TV, a phone or tablet by its name, else a computer. */
 export function deviceIcon(d: { name: string }): IconName {
+  if (isTvName(d.name)) return 'tv-outline';
   return /iphone|ipad|ios|android|phone/i.test(d.name) ? 'phone-portrait-outline' : 'laptop-outline';
+}
+
+/** Rakki for Google TV (it names itself "… TV" or "… (TV)"). */
+export function isTvName(name: string): boolean {
+  return /\btv\b|television/i.test(name);
 }
 
 /** "Playing: Song · Artist", "Paused: ...", or "Not playing". */

@@ -13,8 +13,10 @@ import { Artwork } from '@/ui/Artwork';
 import { Ionicons } from '@/ui/Icon';
 import { useOverlays } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
+import { cachedMusicVideos, findVideoFor } from '@/video/musicVideos';
 import { Focus, takeFocusedNow } from '~/tv/Focus';
 import { playItem } from '~/tv/play';
+import { playVideo } from '~/tv/video';
 import { TVFocusGuideView } from '~/tv/platform';
 import { TT, TV } from '~/tv/ui';
 
@@ -31,6 +33,9 @@ function actionsFor(item: BaseItem): Action[] {
   const radio: Action = { key: 'radio', icon: 'radio-outline', label: 'Start Radio', run: () => startRadio(item) };
   const play: Action = { key: 'play', icon: 'play', label: 'Play', run: () => playItem(item) };
   const shuffle: Action = { key: 'shuffle', icon: 'shuffle', label: 'Shuffle', run: () => playItem(item, { shuffle: true }) };
+  // The song's music video, when the library has one.
+  const found = item.Type === 'Audio' ? findVideoFor(item, cachedMusicVideos()) : undefined;
+  const video: Action | null = found ? { key: 'video', icon: 'film-outline', label: 'Watch Music Video', run: () => playVideo(found) } : null;
   const out: (Action | null)[] = [];
   switch (item.Type) {
     case 'Audio': {
@@ -40,7 +45,7 @@ function actionsFor(item: BaseItem): Action[] {
         icon: liked ? 'heart' : 'heart-outline',
         label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
         run: () => setLiked(item, !liked),
-      }, radio, goAlbum, goArtist);
+      }, radio, video, goAlbum, goArtist);
       break;
     }
     case 'MusicAlbum':
