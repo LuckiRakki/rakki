@@ -1,0 +1,208 @@
+// Settings, sized for the remote: each row shows its choice on the right, and Select moves to
+// the next one. The same settings as the phone (shared stores), only the ones that matter on a TV.
+import { router } from 'expo-router';
+import * as Device from 'expo-device';
+import { Alert, ScrollView, View } from 'react-native';
+
+import { signOut, switchAccount } from '@/auth/actions';
+import { accountKey, useAuth } from '@/auth/store';
+import { useAppearance } from '@/appearance/store';
+import { appVersion, buildStamp } from '@/lib/updates';
+import { BITRATE_OPTIONS, useSettings } from '@/settings/store';
+import { Ionicons } from '@/ui/Icon';
+import { useTheme } from '@/ui/theme';
+import { Focus } from '~/tv/Focus';
+import { TT, TV } from '~/tv/ui';
+
+const INK = '#0B0B0D';
+
+/** The next choice after `value` (wrapping round). */
+function next<T>(options: readonly T[], value: T): T {
+  const i = options.indexOf(value);
+  return options[(i + 1) % options.length];
+}
+
+function Row({
+  label,
+  detail,
+  value,
+  onPress,
+  icon,
+  memo,
+  preferred,
+}: {
+  label: string;
+  detail?: string;
+  value?: string;
+  onPress: () => void;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+  memo?: string;
+  preferred?: boolean;
+}) {
+  const t = useTheme();
+  return (
+    <Focus onPress={onPress} ring={false} grow={1.01} memo={memo} preferred={preferred} accessibilityLabel={label}>
+      {(focused) => (
+        <View
+          style={{
+            minHeight: 60,
+            borderRadius: 12,
+            paddingHorizontal: 18,
+            paddingVertical: 10,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 14,
+            backgroundColor: focused ? '#FFFFFF' : 'rgba(255,255,255,0.06)',
+          }}>
+          {icon ? <Ionicons name={icon} size={20} color={focused ? INK : t.colors.textSecondary} /> : null}
+          <View style={{ flex: 1 }}>
+            <TT variant="bodyStrong" color={focused ? INK : t.colors.text}>
+              {label}
+            </TT>
+            {detail ? (
+              <TT variant="caption" color={focused ? 'rgba(11,11,13,0.7)' : t.colors.textMuted} style={{ marginTop: 2 }}>
+                {detail}
+              </TT>
+            ) : null}
+          </View>
+          {value ? (
+            <TT variant="bodyStrong" color={focused ? INK : t.colors.accentText}>
+              {value}
+            </TT>
+          ) : null}
+        </View>
+      )}
+    </Focus>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <TT variant="label" style={{ marginLeft: 4, marginBottom: 2 }}>
+        {title}
+      </TT>
+      {children}
+    </View>
+  );
+}
+
+const onOff = (on: boolean) => (on ? 'On' : 'Off');
+
+export function Settings() {
+  const session = useAuth((s) => s.session);
+  const accounts = useAuth((s) => s.accounts);
+  const s = useSettings();
+  const look = useAppearance();
+  const others = accounts.filter((a) => !session || accountKey(a) !== accountKey(session));
+  const quality = BITRATE_OPTIONS.find((o) => o.value === s.wifiBitrate) ?? BITRATE_OPTIONS[0];
+  const stamp = buildStamp();
+
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingTop: TV.edgeY + 18, paddingBottom: TV.edgeY + 40, paddingLeft: TV.content, paddingRight: TV.edgeX }}
+      showsVerticalScrollIndicator={false}>
+      <TT variant="display">Settings</TT>
+      <View style={{ marginTop: 24, gap: 28, maxWidth: 640 }}>
+        <Group title="Account">
+          <Row
+            icon="person-circle-outline"
+            label={session?.userName ?? 'Not signed in'}
+            detail={session ? `${session.serverName} · ${session.serverUrl}` : undefined}
+            value="Sign Out"
+            memo="sign-out"
+            onPress={() =>
+              Alert.alert('Sign out?', `${session?.serverName ?? 'This server'} will no longer be on this TV.`, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign Out', style: 'destructive', onPress: () => void signOut() },
+              ])
+            }
+          />
+          {others.map((a) => (
+            <Row
+              key={accountKey(a)}
+              icon="swap-horizontal"
+              label={`Switch to ${a.userName}`}
+              detail={`${a.serverName} · ${a.serverUrl}`}
+              memo={`account:${accountKey(a)}`}
+              onPress={() => void switchAccount(a)}
+            />
+          ))}
+          <Row icon="add" label="Add Account" memo="add-account" onPress={() => router.push('/add-account')} />
+        </Group>
+
+        <Group title="Playback">
+          <Row
+            label="Streaming Quality"
+            detail={quality.detail}
+            value={quality.label}
+            memo="quality"
+            onPress={() => s.set('wifiBitrate', next(BITRATE_OPTIONS.map((o) => o.value), s.wifiBitrate))}
+          />
+          <Row
+            label="Even Out Loudness"
+            detail="Songs play at about the same volume"
+            value={onOff(s.normalize)}
+            memo="normalize"
+            onPress={() => s.set('normalize', !s.normalize)}
+          />
+          <Row
+            label="Autoplay"
+            detail="When the queue ends, keep going with similar songs"
+            value={onOff(s.autoplay)}
+            memo="autoplay"
+            onPress={() => s.set('autoplay', !s.autoplay)}
+          />
+          <Row
+            label="Count Radio Plays"
+            detail="Songs from your library heard on the radio count as plays"
+            value={onOff(s.countRadio)}
+            memo="count-radio"
+            onPress={() => s.set('countRadio', !s.countRadio)}
+          />
+        </Group>
+
+        <Group title="Look">
+          <Row
+            label="Lyrics"
+            detail={s.lyricsMode === 'spicy' ? 'Word by word, with the full Spicy Lyrics look' : 'Clean, line by line'}
+            value={s.lyricsMode === 'spicy' ? 'Spicy' : 'Regular'}
+            memo="lyrics"
+            onPress={() => s.set('lyricsMode', s.lyricsMode === 'spicy' ? 'regular' : 'spicy')}
+          />
+          <Row
+            label="Glass"
+            detail={look.glass === 'frost' ? 'Smoked glass panels' : look.glass === 'clear' ? 'No panels, a dark fade' : 'Glass coloured by the album'}
+            value={look.glass === 'frost' ? 'Frost' : look.glass === 'clear' ? 'Clear' : 'Tint'}
+            memo="glass"
+            onPress={() => look.set('glass', next(['frost', 'clear', 'tint'] as const, look.glass))}
+          />
+          <Row
+            label="Moving Background"
+            detail="How fast the album cover flows behind the player"
+            value={look.playerMotion === 0 ? 'Still' : look.playerMotion < 1 ? 'Slow' : look.playerMotion > 1 ? 'Fast' : 'Normal'}
+            memo="motion"
+            onPress={() => look.set('playerMotion', next([1, 1.6, 0, 0.5], look.playerMotion))}
+          />
+          <Row
+            label="Pause Button"
+            value={look.pauseStyle === 'circle' ? 'Circle' : 'Plain'}
+            memo="pause-style"
+            onPress={() => look.set('pauseStyle', look.pauseStyle === 'circle' ? 'plain' : 'circle')}
+          />
+        </Group>
+
+        <Group title="About">
+          <Row
+            icon="information-circle-outline"
+            label={`Rakki for TV ${appVersion()}`}
+            detail={[Device.modelName, stamp.commit ? `build ${stamp.commit}` : null].filter(Boolean).join(' · ')}
+            memo="about"
+            onPress={() => undefined}
+          />
+        </Group>
+      </View>
+    </ScrollView>
+  );
+}

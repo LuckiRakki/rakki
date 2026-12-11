@@ -1,0 +1,123 @@
+name: Google TV build (.apk)
+
+# Rakki for Google TV / Android TV (tv/): checks types and lint, builds a release .apk and puts it
+# on the "tv-latest" pre-release (the newest build replaces the last; pre-release, so the
+# desktop app's "latest release" stays the desktop one). Runs when tv/ changes, on any branch,
+# or by hand (Actions → "Google TV build" → Run workflow).
+#
+# Signing: if the repository has the TV_KEYSTORE_BASE64, TV_KEYSTORE_PASSWORD, TV_KEY_ALIAS and
+# TV_KEY_PASSWORD secrets, the .apk is signed with that key; otherwise with the Android template's
+# debug key (the same file every build, so a new .apk still installs over the last one; switching
+# to your own key later means uninstalling once).
+on:
+  push:
+    paths:
+      - 'tv/**'
+      - '.github/workflows/tv.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: tv-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo lint
+
+      # Which run built it, for Settings → About.
+      - name: Stamp the build
+        run: |
+          node -e '
+            const fs = require("fs");
+            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            app.expo.extra = { ...(app.expo.extra ?? {}), build: { update: Number(process.env.RUN), commit: process.env.SHA.slice(0, 7) } };
+            app.expo.android.versionCode = Number(process.env.RUN);
+            fs.writeFileSync("app.json", JSON.stringify(app, null, 2));
+          '
+        env:
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+
+      - run: npx expo prebuild --platform android --clean --no-install
+        env:
+          EXPO_TV: '1'
+
+      # Release builds with Skia and Reanimated need more than the template's 2 GB.
+      - run: sed -i 's/-Xmx2048m/-Xmx6g/' android/gradle.properties
+
+      - name: Signing key (if the secrets are set)
+        env:
+          KEYSTORE: ${{ secrets.TV_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "No TV_KEYSTORE_BASE64 secret: signing with the debug key."; exit 0; fi
+          echo "$KEYSTORE" | base64 -d > android/rakki-tv.keystore
+          {
+            echo "storeFile=rakki-tv.keystore"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/keystore.properties
+
+      # Chromecast with Google TV and most TVs run 32-bit ARM apps; x86_64 is for the emulator.
+      - name: Build
+        working-directory: tv/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 --no-daemon
+
+      - name: Collect the .apk
+        id: apk
+        run: |
+          VERSION=$(node -p 'require("./app.json").expo.version')
+          OUT="rakki-tv-$VERSION.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
+          ls -l "$OUT"
+          echo "file=tv/$OUT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rakki-tv
+          path: ${{ steps.apk.outputs.file }}
+
+      - name: Publish to the tv-latest pre-release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.apk.outputs.file }}
+          VERSION: ${{ steps.apk.outputs.version }}
+        run: |
+          NOTES="Rakki for Google TV $VERSION (build ${{ github.run_number }}, ${GITHUB_SHA::7}, branch ${GITHUB_REF_NAME}). Sideload: see tv/README.md."
+          git tag -f tv-latest "$GITHUB_SHA"
+          git push -f origin tv-latest
+          if gh release view tv-latest >/dev/null 2>&1; then
+            gh release edit tv-latest --prerelease --latest=false --title "Rakki for Google TV $VERSION" --notes "$NOTES"
+            for old in $(gh release view tv-latest --json assets -q '.assets[].name'); do gh release delete-asset tv-latest "$old" --yes; done
+          else
+            gh release create tv-latest --prerelease --latest=false --title "Rakki for Google TV $VERSION" --notes "$NOTES"
+          fi
+          gh release upload tv-latest "$FILE" --clobber

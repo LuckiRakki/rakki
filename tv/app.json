@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Rakki",
+    "slug": "rakki-tv",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "icon": "./assets/icon.png",
+    "scheme": "rakkitv",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0B0D",
+    "android": {
+      "package": "com.luckirakki.rakki.tv",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#FE662E",
+        "foregroundImage": "./assets/icon.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0B0B0D",
+          "image": "../assets/images/splash.png",
+          "imageWidth": 110
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ],
+      "expo-sqlite",
+      [
+        "@react-native-tvos/config-tv",
+        {
+          "isTV": true,
+          "androidTVRequired": true,
+          "androidTVBanner": "./assets/tv-banner.png",
+          "androidTVIcon": "./assets/icon.png"
+        }
+      ],
+      "./plugins/withRakkiTv"
+    ],
+    "experiments": {
+      "reactCompiler": true,
+      "tsconfigPaths": false
+    },
+    "extra": {
+      "router": {}
+    }
+  }
+}

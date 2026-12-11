@@ -21,9 +21,11 @@ on:
       - '.github/workflows/ios.yml'
       - '.github/workflows/ios-release-page.yml'
       - '.github/workflows/desktop.yml'
+      - '.github/workflows/tv.yml'
       - 'scripts/ios-release-notes.js'
       - 'server/**'
       - 'desktop/**'
+      - 'tv/**'
   workflow_dispatch:
 
 concurrency:
