@@ -3,6 +3,7 @@
 // cover, so this blurs that one first; the player then fades in with it already there instead of
 // the dark showing and the cover flashing in. A cover blurred before (the mini player, the app's
 // backdrop, the last song) opens at once; a new one holds the player back at most a moment.
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 
 import { useAuth } from '@/auth/store';
@@ -27,6 +28,9 @@ let opening = false;
 export function openPlayerWhenReady(open: () => void = () => router.push('/player')) {
   if (opening) return;
   opening = true;
+  // The TV has little memory to spare (1.75 GB, ~250 MB free on Lucki's): let go of the covers
+  // the pages behind decoded; they come back from the disk cache when shown again.
+  void Image.clearMemoryCache().catch(() => {});
   void prepareKawarp(playerBackdropUri(), useLyricsStyle.getState().backdropBlur).finally(() => {
     opening = false;
     open();

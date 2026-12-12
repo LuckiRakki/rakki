@@ -10,6 +10,8 @@
   Lyrics Edge Fade (off saves a full-screen layer every frame), and Frame Rate (moved here).
 - After a song change, the last song's lyrics are let go a moment later instead of at once,
   while the screen could still be drawing them.
+- Opening the player lets go of the covers the pages behind it had in memory (the TV has
+  little to spare).
 - The server log now names the TV's Android version instead of calling it iOS.
 
 ## 1.3.0, update (2026-12-12)
