@@ -1,5 +1,10 @@
 # Rakki for Google TV
 
+## 1.3.6, update (2026-12-12)
+
+- Uses less memory day to day: Home and the last page you visited stay ready (it was the last
+  two), sized for a TV whose memory is mostly taken by other apps.
+
 ## 1.3.5, update (2026-12-12)
 
 - While the player is open, everything behind it is let go (the pages, their covers and rows),

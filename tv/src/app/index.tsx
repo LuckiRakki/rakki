@@ -4,7 +4,7 @@
 //
 // Each page is its own focus area under the tabs, so Down from the tabs always lands in the page
 // (on what you had focused there) and Up from a page's top row reaches the tabs. Pages stay
-// mounted once shown, but only Home and the last two others (each kept page holds its covers and
+// mounted once shown, but only Home and the last other one (each kept page holds its covers and
 // views, and a TV has little memory to spare; 1.3.2 kept all five): switching is a short slide and fade between two pages that already exist, from the side the tab is on. A
 // hidden page can't take focus.
 import { useFocusEffect } from 'expo-router';
@@ -34,7 +34,7 @@ const PAGES: { key: Section; render: () => ReactNode }[] = [
 ];
 
 /** Pages besides Home kept ready for quick switching (the ones visited last). */
-const KEEP_OTHERS = 2;
+const KEEP_OTHERS = 1;
 /** How far a page slides in from. */
 const SLIDE = 28;
 const UP = 1;
