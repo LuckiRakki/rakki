@@ -62,6 +62,9 @@ jobs:
           OUT=$(node scripts/native-check.js "$BEFORE")
           echo "$OUT"
           if [ "$MANUAL" = "true" ]; then OUT="build=true"; fi
+          # A change to this workflow can change how the .apk is built, so build one to prove it.
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null \
+            && ! git diff --quiet "$BEFORE" HEAD -- ../.github/workflows/tv.yml; then OUT="build=true"; fi
           echo "$OUT" >> "$GITHUB_OUTPUT"
 
   update:
@@ -157,7 +160,17 @@ jobs:
           RAKKI_UPDATE: ${{ github.run_number }}
           RAKKI_COMMIT: ${{ github.sha }}
           RAKKI_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease --no-daemon
+        # An init script turns off every lint task in every module (naming them with -x fails
+        # when one of them doesn't exist, as lintVitalReportRelease didn't).
+        run: |
+          cat > "$RUNNER_TEMP/no-lint.gradle" <<'GRADLE'
+          allprojects {
+            tasks.configureEach { t ->
+              if (t.name.startsWith('lint')) t.enabled = false
+            }
+          }
+          GRADLE
+          ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 -I "$RUNNER_TEMP/no-lint.gradle" --no-daemon
 
       - name: Collect the .apk
         id: apk
