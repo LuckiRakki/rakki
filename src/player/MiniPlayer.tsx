@@ -11,6 +11,7 @@ import { useAuth } from '@/auth/store';
 import { artColor } from '@/lib/blurhash';
 import { artistLine } from '@/lib/items';
 import { useRemoteProgress, useRemoteTarget } from '@/player/remoteTarget';
+import { openPlayerWhenReady } from '@/player/openPlayer';
 import { usePlayer } from '@/player/store';
 import type { RakkiDevice } from '@/remote/devices';
 import { useProgressFill } from '@/player/useProgress';
@@ -64,7 +65,7 @@ export function MiniPlayer() {
     Gesture.Fling()
       .direction(Directions.UP)
       .runOnJS(true)
-      .onStart(() => router.push('/player')),
+      .onStart(() => openPlayerWhenReady()),
     Gesture.Fling()
       .direction(Directions.LEFT)
       .runOnJS(true)
@@ -83,7 +84,7 @@ export function MiniPlayer() {
     // Slides up into place when music starts (not with reduced motion).
     <Animated.View entering={t.reduceMotion ? undefined : FadeInDown.duration(260)} style={styles.wrap}>
       <GestureDetector gesture={swipes}>
-        <Pressable style={[styles.card, { backgroundColor: background }]} onPress={() => router.push('/player')}>
+        <Pressable style={[styles.card, { backgroundColor: background }]} onPress={() => openPlayerWhenReady()}>
           {style === 'glass' && !away ? <Glass radius={22} solid style={StyleSheet.absoluteFill} /> : null}
           <Artwork item={track} size={44} rounded={10} />
           <View style={styles.text}>
@@ -150,7 +151,7 @@ function RemoteMini({ target }: { target: RakkiDevice }) {
     Gesture.Fling()
       .direction(Directions.UP)
       .runOnJS(true)
-      .onStart(() => router.push('/player')),
+      .onStart(() => openPlayerWhenReady()),
     Gesture.Fling()
       .direction(Directions.LEFT)
       .runOnJS(true)

@@ -1,6 +1,6 @@
 // An artist: their picture and Play / Shuffle / Radio on the left; popular songs, albums, what
 // they appear on and similar artists on the right.
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 
 import type { BaseItem } from '@/api/jellyfin';
@@ -14,6 +14,7 @@ import { Artwork } from '@/ui/Artwork';
 import { openMenu } from '@/ui/overlays';
 import { Reveal } from '@/ui/Reveal';
 import { videosByArtist } from '@/video/musicVideos';
+import { openPlayer } from '@/ui/nav';
 import { IconButton, PillButton } from '~/tv/Buttons';
 import { Card } from '~/tv/Card';
 import { DetailPage, LEFT, listPadding } from '~/tv/DetailPage';
@@ -94,7 +95,7 @@ export default function ArtistScreen() {
             onPress={() => {
               if (!a) return;
               void startRadio(a);
-              router.push('/player');
+              openPlayer();
             }}
           />
           {a ? <IconButton icon="ellipsis-horizontal" label="More" memo="more" onPress={() => openMenu(a)} /> : null}

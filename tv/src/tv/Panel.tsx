@@ -2,7 +2,7 @@
 // timer, crossfade) and Add to Playlist. Back closes each, and focus goes back to what opened it.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated';
 
 import { queryClient, usePlaylists } from '@/api/queries';
 import type { BaseItem } from '@/api/jellyfin';
@@ -14,7 +14,7 @@ import { showToast, useOverlays, type OptionsSheet } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { Focus, takeFocusedNow } from '~/tv/Focus';
 import { TVFocusGuideView } from '~/tv/platform';
-import { TT, TV } from '~/tv/ui';
+import { MOTION, TT, TV } from '~/tv/ui';
 
 const INK = '#0B0B0D';
 
@@ -53,8 +53,12 @@ export function useBackCloses(close: () => void) {
 export function SidePanel({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[StyleSheet.absoluteFill, styles.scrim]} />
-      <Animated.View entering={SlideInRight.duration(220)} exiting={SlideOutRight.duration(180)} style={styles.panel}>
+      {/* Slides in fast and settles (ease out), leaves quicker (ease in), like the pages. */}
+      <Animated.View entering={FadeIn.duration(MOTION.enter)} exiting={FadeOut.duration(MOTION.leave)} style={[StyleSheet.absoluteFill, styles.scrim]} />
+      <Animated.View
+        entering={SlideInRight.duration(MOTION.enter + 60).easing(Easing.out(Easing.cubic))}
+        exiting={SlideOutRight.duration(MOTION.leave + 20).easing(Easing.in(Easing.cubic))}
+        style={styles.panel}>
         <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={{ flex: 1 }}>
           <View style={styles.head}>{head}</View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 6, paddingBottom: TV.edgeY + 12 }} showsVerticalScrollIndicator={false}>

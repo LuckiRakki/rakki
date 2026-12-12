@@ -7,7 +7,7 @@ import { useTheme } from '@/ui/theme';
 import { StationCard } from '~/tv/StationCard';
 import { TT, TV } from '~/tv/ui';
 
-const COLUMNS = 5;
+const COLUMNS = 6;
 
 export function Radio() {
   const t = useTheme();
@@ -18,11 +18,10 @@ export function Radio() {
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingTop: TV.edgeY + 18, paddingBottom: TV.edgeY + 40, paddingLeft: TV.content, paddingRight: TV.edgeX }}
+      contentContainerStyle={{ paddingTop: TV.pageTop, paddingBottom: TV.edgeY + 40, paddingLeft: TV.content, paddingRight: TV.edgeX }}
       showsVerticalScrollIndicator={false}>
-      <TT variant="display">Radio</TT>
       {stations.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TV.gap, rowGap: 28, marginTop: 24 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TV.gap, rowGap: 24, marginTop: 8 }}>
           {stations.map((s, i) => (
             <View key={s.id} style={{ width: size }}>
               <StationCard station={s} size={size} memo={`station:${s.id}`} preferred={i === 0} />

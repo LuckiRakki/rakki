@@ -78,7 +78,7 @@ const MANUAL_RESUME_MS = 4000;
 const DOT_SCALE = 0.45;
 const DOT_EXIT_EM = 2.2;
 
-const SCROLL_MS = 550; // CSS: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)
+export const SCROLL_MS = 550; // CSS: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)
 const OPACITY_TAU = 0.07; // ≈ the CSS 0.2s opacity transition
 
 // Colours (CSS custom properties of .sl-root / .sl-line--bg)
@@ -234,6 +234,14 @@ export class SpicyScene {
   private scrollT = 1;
   private manual = false;
   private manualUntil = 0;
+  /**
+   * Rakki TV moves the picture on the UI thread between recordings (SpicyLyricsView's TV
+   * version): each new glide bumps glideSeq, and rows are drawn this far past the edges so the
+   * moved picture never shows a gap.
+   */
+  glideSeq = 0;
+  glideAnimated = false;
+  cullMargin = 40;
   /** A swipe's leftover speed (px/s), coasting to a stop like an iOS scroll view. */
   private flingV = 0;
   /** Profile pictures for the credits, by URL (loaded by the view). */
@@ -721,6 +729,8 @@ export class SpicyScene {
   }
 
   private glideTo(y: number, animated: boolean) {
+    this.glideSeq++;
+    this.glideAnimated = animated;
     if (!animated) {
       this.scrollY = this.scrollFrom = this.scrollTo = y;
       this.scrollT = 1;
@@ -1037,6 +1047,16 @@ export class SpicyScene {
     this.images.clear();
   }
 
+  /** Where the content is scrolled to now, where the current glide ends, and the resting top. */
+  get scrollState() {
+    return { y: this.scrollY, to: this.scrollTo, top: this.topRest };
+  }
+
+  /** The lyrics without the edge fade (Rakki TV fades them on the UI thread instead). */
+  drawUnfaded(canvas: SkCanvas) {
+    this.drawContent(canvas);
+  }
+
   draw(canvas: SkCanvas) {
     const { fadeBottom } = this.layout;
     // The top fade grows in only as lines scroll up under the header, so the first line
@@ -1079,7 +1099,7 @@ export class SpicyScene {
       // Rows after the dots are pushed down while the dots are showing.
       const shift = this.dots.visible && i > this.dots.after ? dotsH * dotsVis : 0;
       const top = row.top + this.scrollY + shift;
-      if (top > this.height + 40 || top + row.height < -40) continue;
+      if (top > this.height + this.cullMargin || top + row.height < -this.cullMargin) continue;
 
       if (row.kind === 'unsynced') {
         this.drawPlainText(canvas, row, top, 0.85, 0);

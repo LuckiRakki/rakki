@@ -214,7 +214,10 @@ function tvEngine(): PlayerEngine {
     const url = androidStreamUrl(t.url);
     if (url === preloaded) return;
     preloaded = url;
-    void preload({ uri: url }).catch(() => {});
+    // (The web preview's preload returns nothing, so it's wrapped.)
+    void Promise.resolve()
+      .then(() => preload({ uri: url }))
+      .catch(() => {});
   }
 
   function onStatus(s: AudioStatus) {

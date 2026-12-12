@@ -1,5 +1,6 @@
 // Buttons for the remote: pills with an icon and a name (Play, Shuffle), and round icon buttons
 // (the player's controls). Focused, they turn white with dark ink, as across Google TV.
+import type { Ref } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { Ionicons } from '@/ui/Icon';
@@ -69,7 +70,9 @@ export function IconButton({
   onFocus,
   busy,
   badge,
+  ref,
 }: {
+  ref?: Ref<View>;
   icon: IconName;
   /** Said by TalkBack, and the button's name. */
   label: string;
@@ -89,7 +92,7 @@ export function IconButton({
 }) {
   const t = useTheme();
   return (
-    <Focus onPress={onPress} preferred={preferred} memo={memo} ring={false} grow={1.08} accessibilityLabel={label} onFocus={onFocus}>
+    <Focus ref={ref} onPress={onPress} preferred={preferred} memo={memo} ring={false} grow={1.08} accessibilityLabel={label} onFocus={onFocus}>
       {(focused) => (
         <View
           style={{

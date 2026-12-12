@@ -35,6 +35,11 @@ const ScopeContext = createContext<Scope | null>(null);
 /** What's focused now (any screen), so an overlay can give focus back when it closes. */
 let focusedNow: RefObject<Focusable | null> | null = null;
 
+/** What's focused now, to compare later (did a key press move focus anywhere?). */
+export function focusedNowRef(): RefObject<Focusable | null> | null {
+  return focusedNow;
+}
+
 /** Hand back: the thing focused now, to focus again later (after a menu closes). */
 export function takeFocusedNow(): () => void {
   const ref = focusedNow;
@@ -102,6 +107,8 @@ export interface FocusProps {
   /** Focused when it appears (unless the rail has focus or its page is hidden). */
   preferred?: boolean;
   disabled?: boolean;
+  /** False: can't be focused right now (stays on screen). */
+  focusable?: boolean;
   style?: StyleProp<ViewStyle>;
   /** In a list that lines the focused item up (snapToAlignment="item"): where it lines up. */
   snap?: 'start' | 'center' | 'end';
@@ -109,7 +116,7 @@ export interface FocusProps {
 }
 
 export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
-  { children, onPress, onLongPress, onFocus, onBlur, radius = 8, grow = TV.grow, ring = true, memo, preferred, disabled, style, snap, accessibilityLabel },
+  { children, onPress, onLongPress, onFocus, onBlur, radius = 8, grow = TV.grow, ring = true, memo, preferred, disabled, focusable, style, snap, accessibilityLabel },
   outer,
 ) {
   const t = useTheme();
@@ -129,8 +136,9 @@ export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={disabled}
-      // A page switched in under the rail doesn't pull focus off the rail.
-      hasTVPreferredFocus={preferred && shown && !useShell.getState().railFocused}
+      focusable={focusable}
+      // A page switched in under the tabs doesn't pull focus off them.
+      hasTVPreferredFocus={preferred && shown && !useShell.getState().navFocused}
       accessibilityLabel={accessibilityLabel}
       scrollSnapAlign={snap}
       onFocus={() => {

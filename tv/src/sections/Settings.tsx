@@ -13,7 +13,9 @@ import { Ionicons } from '@/ui/Icon';
 import { useTheme } from '@/ui/theme';
 import { CROSSFADE_OPTIONS, crossfadeLabel, setCrossfade, useCrossfade } from '~/tv/crossfade';
 import { Focus } from '~/tv/Focus';
+import { LYRIC_SIZES, setLyricAlign, setLyricSize, useLyricAlign, useLyricSize } from '~/tv/lyricsLook';
 import { TT, TV } from '~/tv/ui';
+import { setFrameMeter, useFrameMeter } from '~/tv/FrameMeter';
 
 const INK = '#0B0B0D';
 
@@ -95,6 +97,9 @@ export function Settings() {
   const accounts = useAuth((s) => s.accounts);
   const s = useSettings();
   const fade = useCrossfade((c) => c.seconds);
+  const lyricSize = useLyricSize();
+  const frameMeter = useFrameMeter((x) => x.on);
+  const lyricAlign = useLyricAlign();
   const look = useAppearance();
   const others = accounts.filter((a) => !session || accountKey(a) !== accountKey(session));
   const quality = BITRATE_OPTIONS.find((o) => o.value === s.wifiBitrate) ?? BITRATE_OPTIONS[0];
@@ -103,10 +108,9 @@ export function Settings() {
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingTop: TV.edgeY + 18, paddingBottom: TV.edgeY + 40, paddingLeft: TV.content, paddingRight: TV.edgeX }}
+      contentContainerStyle={{ paddingTop: TV.pageTop, paddingBottom: TV.edgeY + 40, paddingLeft: TV.content, paddingRight: TV.edgeX }}
       showsVerticalScrollIndicator={false}>
-      <TT variant="display">Settings</TT>
-      <View style={{ marginTop: 24, gap: 28, maxWidth: 640 }}>
+      <View style={{ marginTop: 6, gap: 26, maxWidth: 640 }}>
         <Group title="Account">
           <Row
             icon="person-circle-outline"
@@ -198,6 +202,19 @@ export function Settings() {
             onPress={() => s.set('lyricsMode', s.lyricsMode === 'spicy' ? 'regular' : 'spicy')}
           />
           <Row
+            label="Lyrics Size"
+            detail="How big the lyrics are on the player"
+            value={lyricSize.label}
+            memo="lyrics-size"
+            onPress={() => setLyricSize(next(LYRIC_SIZES, lyricSize).scale)}
+          />
+          <Row
+            label="Lyrics Alignment"
+            value={lyricAlign === 'center' ? 'Centered' : 'Left'}
+            memo="lyrics-align"
+            onPress={() => setLyricAlign(lyricAlign === 'center' ? 'left' : 'center')}
+          />
+          <Row
             label="Glass"
             detail={look.glass === 'frost' ? 'Smoked glass panels' : look.glass === 'clear' ? 'No panels, a dark fade' : 'Glass coloured by the album'}
             value={look.glass === 'frost' ? 'Frost' : look.glass === 'clear' ? 'Clear' : 'Tint'}
@@ -228,6 +245,14 @@ export function Settings() {
             onPress={() => undefined}
           />
           <Row icon="refresh" label="Check for Updates" detail="New versions also download by themselves when Rakki opens" memo="updates" onPress={() => void checkForUpdate(false)} />
+          <Row
+            icon="pulse-outline"
+            label="Frame Rate"
+            detail="Show how many frames a second the TV draws, in the corner"
+            value={onOff(frameMeter)}
+            memo="frame-meter"
+            onPress={() => setFrameMeter(!frameMeter)}
+          />
         </Group>
       </View>
     </ScrollView>

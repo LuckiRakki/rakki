@@ -1,5 +1,32 @@
 # Rakki for Google TV
 
+## 1.3.0, update (2026-12-12)
+
+- New look for getting around: tabs across the top (Search, Home, Your Library, Radio, and
+  Settings on the right). Pages slide in from the side of their tab instead of switching
+  abruptly, and Down from the tabs goes into the page.
+- The side bar is now the mini player: the song's cover and progress down the left. Move onto
+  it and it opens into Now Playing (cover, song, Previous / Play / Next, the progress bar, Like
+  and Open Player); Right goes back to the page.
+- Home: a banner at the top that takes turns recommending something (Daily Mixes, new in your
+  library, something to rediscover, your top artist, what you're playing on repeat; Left and
+  Right flip through it, Select plays it), then wide tiles for Liked Songs and what you played
+  last, then the shelves. Everything is a size smaller, so more fits and the greeting isn't cut
+  off.
+- Player: laid out like the desktop's full-screen lyrics, with the cover and the song on the
+  left and the lyrics on the right. After a few seconds the buttons fade away and the cover grows
+  into their space, so only the cover, the song and the lyrics stay; any button brings them back
+  (that first press only wakes them, so it doesn't pause the song). A song without lyrics puts
+  the cover in the middle. The lyrics' size and alignment moved to Settings → Look.
+- Smoother lyrics: line changes now scroll at the TV's full frame rate even when the words
+  animate at 30, and the glow around nearby lines (a blur on every word on screen, every frame)
+  is off on TV. The moving background no longer pulses, which repainted the whole screen.
+- The player opens once its moving background is ready, so it no longer flashes in a moment
+  later, and the background fades in the first time instead of popping.
+- Menus and pick-one panels slide in and settle instead of popping in.
+- Settings → About → Frame Rate shows how many frames a second the TV draws (UI) and keeps up
+  with (JS), in the bottom right corner.
+
 ## 1.2.1, update (2026-12-12)
 
 - Fixed: every page (Home, Search, Your Library, Radio, Settings) showed on top of each other a

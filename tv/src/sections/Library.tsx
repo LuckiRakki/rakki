@@ -31,7 +31,7 @@ const CHIPS: { key: LibraryTab; label: string }[] = [
   { key: 'genres', label: 'Genres' },
   { key: 'videos', label: 'Videos' },
 ];
-const COLUMNS = 5;
+const COLUMNS = 6;
 const INK = '#0B0B0D';
 
 const LIKED = { Id: 'liked', Name: 'Liked Songs', Type: 'Liked' } as BaseItem;
@@ -51,11 +51,8 @@ export function Library() {
   };
 
   return (
-    <View style={{ flex: 1, paddingTop: TV.edgeY + 18 }}>
-      <View style={{ paddingLeft: TV.content, paddingRight: TV.edgeX }}>
-        <TT variant="display">Your Library</TT>
-      </View>
-      <TVFocusGuideView autoFocus style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: TV.content, paddingRight: TV.edgeX, paddingVertical: 14 }}>
+    <View style={{ flex: 1, paddingTop: TV.pageTop }}>
+      <TVFocusGuideView autoFocus style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: TV.content, paddingRight: TV.edgeX, paddingTop: 6, paddingBottom: 12 }}>
         {CHIPS.map((c) => (
           <Chip key={c.key} label={c.label} on={c.key === tab} onPress={() => view.setTab(c.key)} />
         ))}

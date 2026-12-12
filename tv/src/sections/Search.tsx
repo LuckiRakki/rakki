@@ -59,11 +59,11 @@ export function Search() {
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingTop: TV.edgeY + 18, paddingBottom: TV.edgeY + 40, gap: 18 }}
+      contentContainerStyle={{ paddingTop: TV.pageTop, paddingBottom: TV.edgeY + 40, gap: 18 }}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       snapToAlignment="item"
-      snapToItemPadding={TV.edgeY + 6}>
+      snapToItemPadding={TV.pageTop}>
       <View style={{ paddingLeft: EDGE, paddingRight: TV.edgeX }}>
         <Field
           icon="search"

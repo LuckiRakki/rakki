@@ -17,8 +17,8 @@ import {
   type SkImage,
 } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useDerivedValue, useSharedValue, withTiming, Easing, type SharedValue } from 'react-native-reanimated';
+import { Platform, StyleSheet, type LayoutChangeEvent } from 'react-native';
+import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, Easing, type SharedValue } from 'react-native-reanimated';
 
 /** The blurred picture's side, in pixels, as in Kawarp (it's a blur: small is enough). */
 const SIZE = 128;
@@ -141,16 +141,44 @@ function blurCover(uri: string, sigma: number): Promise<SkImage | null> {
 
 const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.None };
 
+/** The blur's strength for a `blur` scale (1 = Kawarp's). */
+const sigmaFor = (blur: number) => Math.round(SIGMA * blur);
+
+/** Already blurred (another screen's copy did it): then a new copy shows it at once, no pop-in. */
+function cachedBlur(uri: string, sigma: number): SkImage | null {
+  return blurred.get(`${sigma}|${uri}`) ?? null;
+}
+
+/**
+ * Get a cover's blurred picture ready before a screen that shows it opens (the player waits for
+ * this, up to `waitMs`, so its background is there from the first frame instead of flashing in).
+ */
+export function prepareKawarp(uri: string | undefined, blur = 1, waitMs = 600): Promise<void> {
+  if (!uri || cachedBlur(uri, sigmaFor(blur))) return Promise.resolve();
+  return Promise.race([blurCover(uri, sigmaFor(blur)).then(() => undefined), new Promise<void>((r) => setTimeout(r, waitMs))]);
+}
+
+/** How long the very first cover takes to fade in when it wasn't ready yet (it used to pop in). */
+const FIRST_FADE_MS = 450;
+
 /**
  * Kawarp filling what holds it. `clock` is seconds of motion (already scaled by Movement);
  * `blur` scales how soft the colours are (1 = Kawarp's). A new cover fades in over `fade` ms.
  * Draws nothing until the first cover is ready, so the colour behind it shows.
  */
 export function Kawarp({ uri, clock, blur = 1, fade = 0 }: { uri: string; clock: SharedValue<number>; blur?: number; fade?: number }) {
-  const [pics, setPics] = useState<{ from: SkImage | null; to: SkImage } | null>(null);
+  const sigma = sigmaFor(blur);
+  // A cover another copy already blurred shows from the first frame (a screen opening over the
+  // app's own backdrop, the player): no frame of bare colour before it.
+  const [pics, setPics] = useState<{ from: SkImage | null; to: SkImage } | null>(() => {
+    const ready = cachedBlur(uri, sigma);
+    return ready ? { from: null, to: ready } : null;
+  });
   const [size, setSize] = useState({ width: 0, height: 0 });
   const mix = useSharedValue(1);
-  const sigma = Math.round(SIGMA * blur);
+  // The first cover fades in when it had to be made (instead of popping in over the colour).
+  const shown = useSharedValue(pics ? 1 : 0);
+  const showStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
 
   useEffect(() => {
     let alive = true;
@@ -160,13 +188,14 @@ export function Kawarp({ uri, clock, blur = 1, fade = 0 }: { uri: string; clock:
         if (was?.to === image) return was;
         mix.set(0);
         mix.set(withTiming(1, { duration: was ? fade : 0, easing: Easing.inOut(Easing.sin) }));
+        if (!was) shown.set(withTiming(1, { duration: FIRST_FADE_MS, easing: Easing.out(Easing.cubic) }));
         return { from: was?.to ?? null, to: image };
       });
     });
     return () => {
       alive = false;
     };
-  }, [uri, sigma, fade, mix]);
+  }, [uri, sigma, fade, mix, shown]);
 
   const uniforms = useDerivedValue(() => ({
     res: [Math.max(1, size.width * SCALE), Math.max(1, size.height * SCALE)],
@@ -180,7 +209,7 @@ export function Kawarp({ uri, clock, blur = 1, fade = 0 }: { uri: string; clock:
   };
 
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={onLayout} pointerEvents="none">
+    <Animated.View style={[StyleSheet.absoluteFill, showStyle]} onLayout={onLayout} pointerEvents="none">
       {pics && size.width > 0 ? (
         <Canvas
           style={{
@@ -199,6 +228,6 @@ export function Kawarp({ uri, clock, blur = 1, fade = 0 }: { uri: string; clock:
           </Fill>
         </Canvas>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }

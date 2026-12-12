@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 
 import type { BaseItem } from '@/api/jellyfin';
 import { useLibraryView, type LibraryTab } from '@/library/view';
+import { openPlayerWhenReady } from '@/player/openPlayer';
 import { useShell } from '~/tv/shell';
 
 let currentPath = '/';
@@ -26,9 +27,12 @@ export function goTo(path: string) {
   router.push(path as never);
 }
 
+/** The player, once its background is ready (so it doesn't flash in). */
 export function openPlayer() {
   if (currentPath === '/player') return;
-  router.push('/player');
+  openPlayerWhenReady(() => {
+    if (currentPath !== '/player') router.push('/player');
+  });
 }
 
 let pendingLink: string | null = null;

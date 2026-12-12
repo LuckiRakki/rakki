@@ -1,10 +1,9 @@
 // Playing from the TV's pages: the songs an item stands for, then the player (on a TV you
 // usually want to see what's playing, and the lyrics).
-import { router } from 'expo-router';
-
 import type { BaseItem } from '@/api/jellyfin';
 import { tracksOf } from '@/library/actions';
 import { usePlayer, type QueueSource } from '@/player/store';
+import { openPlayer } from '@/ui/nav';
 import { showToast } from '@/ui/overlays';
 
 export function sourceOf(item: BaseItem): QueueSource | undefined {
@@ -24,7 +23,7 @@ export function sourceOf(item: BaseItem): QueueSource | undefined {
 export function playSongs(songs: BaseItem[], index: number, source?: QueueSource, opts: { shuffle?: boolean; open?: boolean } = {}) {
   if (!songs.length) return;
   usePlayer.getState().playQueue(songs, { startIndex: opts.shuffle ? undefined : index, shuffle: opts.shuffle ?? false, source });
-  if (opts.open !== false) router.push('/player');
+  if (opts.open !== false) openPlayer();
 }
 
 /** Play (or shuffle) everything an album, playlist or artist stands for. */

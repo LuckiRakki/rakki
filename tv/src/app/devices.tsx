@@ -8,6 +8,7 @@ import { ScrollView, View } from 'react-native';
 import { useAuth } from '@/auth/store';
 import { artistLine } from '@/lib/items';
 import { engine } from '@/player/engine';
+import { openPlayerWhenReady } from '@/player/openPlayer';
 import { usePlayer } from '@/player/store';
 import { otherRakkiDevices, pullFrom, pushTo, type RakkiDevice } from '@/remote/devices';
 import { Artwork } from '@/ui/Artwork';
@@ -39,7 +40,7 @@ async function playHere(d: RakkiDevice) {
     if (h.positionSec > 1) setTimeout(() => usePlayer.getState().seek(h.positionSec), 700);
     await h.release();
     showToast(`Playing on this TV (from ${d.name})`);
-    router.replace('/player');
+    openPlayerWhenReady(() => router.replace('/player'));
   } catch {
     showToast(`Couldn’t take over from ${d.name}`);
   } finally {

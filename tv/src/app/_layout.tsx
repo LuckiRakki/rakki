@@ -35,6 +35,7 @@ import { MenuHost } from '~/tv/Menu';
 import { AddToPlaylistHost, OptionsHost } from '~/tv/Panel';
 import { ToastHost } from '~/tv/Toast';
 import { TV } from '~/tv/ui';
+import { FrameMeter } from '~/tv/FrameMeter';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -193,6 +194,7 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
           <OptionsHost />
           <AddToPlaylistHost />
           <ToastHost />
+          <FrameMeter />
         </ThemeProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

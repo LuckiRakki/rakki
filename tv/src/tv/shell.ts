@@ -1,13 +1,16 @@
-// Which part of the browse screen is showing (the rail's sections), and whether the rail has
-// focus (then a page that appears under it mustn't take focus away from it).
+// Which part of the browse screen is showing (the tabs across the top), and whether the tabs have
+// focus (then a page that appears under them mustn't take focus away).
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 
 export type Section = 'search' | 'home' | 'library' | 'radio' | 'settings';
 
-export const useShell = create<{ section: Section; railFocused: boolean; setSection(s: Section): void }>((set) => ({
+/** The tabs in order (pages slide in from the side they're on). */
+export const SECTIONS: Section[] = ['search', 'home', 'library', 'radio', 'settings'];
+
+export const useShell = create<{ section: Section; navFocused: boolean; setSection(s: Section): void }>((set) => ({
   section: 'home',
-  railFocused: false,
+  navFocused: false,
   setSection: (section) => set({ section }),
 }));
 

@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import Animated, {
   Easing,
@@ -84,9 +84,12 @@ export function SpicyBackdrop({ uri }: { uri?: string }) {
   const blur = useLyricsStyle((s) => s.backdropBlur);
   const dim = useLyricsStyle((s) => s.backdropDim);
   const still = useTheme().reduceMotion || motion <= 0;
+  // On a TV (Rakki for Google TV) the pulse stays still too: it repaints the whole screen on
+  // every frame, and a TV's graphics chip needs that time for the lyrics.
+  const steady = still || Platform.isTV;
 
   useEffect(() => {
-    if (still) {
+    if (steady) {
       pulse.set(0.5);
       return;
     }
@@ -100,7 +103,7 @@ export function SpicyBackdrop({ uri }: { uri?: string }) {
         false,
       ),
     );
-  }, [pulse, still]);
+  }, [pulse, steady]);
 
   const breathe = useAnimatedStyle(() => ({ opacity: 0.12 * pulse.value }));
 

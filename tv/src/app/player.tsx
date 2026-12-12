@@ -1,12 +1,14 @@
-// Now Playing, across the whole TV: Kawarp's flowing cover behind, the cover, the song and the
-// controls on the left, the lyrics (Spicy or Regular) on the right with their look picked top
-// right, or the visualizer for a song without them. After a few seconds without a button
-// everything but the lyrics fades and they move to the middle (no lyrics: the cover grows);
-// any button brings it all back. Back closes it.
+// Now Playing, across the whole TV, laid out like the desktop's full-screen lyrics: Kawarp's
+// flowing cover behind, the cover and the song centred in a column on the left with the
+// controls under them, and the lyrics (Spicy or Regular) on the right. A song without lyrics
+// moves the column to the middle, as the desktop's does. After a few seconds without a button
+// the controls fade and drop away and the cover grows into their space, so only the cover, the
+// song and the lyrics stay (like the phone's sideways player); any button brings them back, and
+// the press that wakes them only wakes them. Back closes it.
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import type { BaseItem } from '@/api/jellyfin';
 import { useAuth } from '@/auth/store';
@@ -26,26 +28,33 @@ import { SpicyBackdrop } from '@/spicy/Backdrop';
 import { SpicyLyrics } from '@/spicy/SpicyLyrics';
 import { Artwork } from '@/ui/Artwork';
 import { FadeColor } from '@/ui/FadeColor';
-import { Marquee } from '@/ui/Marquee';
-import { SoundGraph } from '@/ui/SoundGraph';
 import { openMenu, useOverlays } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { IconButton } from '~/tv/Buttons';
-import { LyricsOptions } from '~/tv/LyricsOptions';
 import { FocusScope } from '~/tv/Focus';
 import { TVFocusGuideView, useTVEventHandler } from '~/tv/platform';
 import { SeekBar } from '~/tv/SeekBar';
 import { TT, TV } from '~/tv/ui';
 
 /** How long the controls stay after the last button. */
-const IDLE_MS = 6000;
-const HIDE = { duration: 700, easing: Easing.inOut(Easing.cubic) };
-const SHOW = { duration: 300, easing: Easing.out(Easing.cubic) };
-/** The left column, and the cover in it with and without the controls. */
-const COLUMN = 300;
-const ART_SMALL = 196;
-const ART_BIG = 300;
-const ANCHOR = 0.4;
+const IDLE_MS = 5000;
+/** Going idle is slow and soft; coming back is quick (the remote wants an answer). */
+const HIDE = { duration: 800, easing: Easing.inOut(Easing.cubic) };
+const SHOW = { duration: 320, easing: Easing.out(Easing.cubic) };
+/** The column moving to the middle (no lyrics) or back. */
+const MOVE = { duration: 560, easing: Easing.inOut(Easing.cubic) };
+/** The song's lines settling when a new song's title takes another line. */
+const SETTLE = { duration: 300, easing: Easing.out(Easing.cubic) };
+/** Between the column and the lyrics; cover to song; song to controls. */
+const GUTTER = 36;
+const ART_GAP = 18;
+const CTRL_GAP = 20;
+/** The smallest the cover gets to make room for the controls. */
+const ART_MIN = 120;
+/** Where the sung line sits, down the lyrics. */
+const ANCHOR = 0.42;
+/** A press this soon after waking the controls only woke them. */
+const WAKE_SWALLOW_MS = 450;
 
 export default function PlayerScreen() {
   const track = usePlayer((s) => s.queue[s.index]?.item);
@@ -55,6 +64,17 @@ export default function PlayerScreen() {
   }, [track]);
   if (!track) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
   return <NowPlaying track={track} />;
+}
+
+/** A measured height: set at once the first time, then eased (a new title taking another line). */
+function measure(sv: SharedValue<number>, seen: SharedValue<boolean>) {
+  return (e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    if (!seen.get()) {
+      seen.set(true);
+      sv.set(h);
+    } else if (Math.abs(sv.get() - h) > 0.5) sv.set(withTiming(h, SETTLE));
+  };
 }
 
 function NowPlaying({ track }: { track: BaseItem }) {
@@ -68,8 +88,8 @@ function NowPlaying({ track }: { track: BaseItem }) {
   const repeat = usePlayer((s) => s.repeat);
   const mode = useSettings((s) => s.lyricsMode);
   const radio = !!track.Radio;
-  const { data } = useLyrics(radio ? undefined : track.Id);
-  const lyrics = radio ? null : pickLyrics(data, mode);
+  const query = useLyrics(radio ? undefined : track.Id);
+  const lyrics = radio ? null : pickLyrics(query.data, mode);
   const hasWords = !!lyrics?.lines.some((l) => l.text.trim());
   const offset = useLyricsOffset(radio ? undefined : track.Id);
   const clock = useMemo(() => createPlaybackClock(), []);
@@ -80,56 +100,93 @@ function NowPlaying({ track }: { track: BaseItem }) {
   const sleepOn = useSleepTimer((s) => !!(s.endsAt || s.endOfSong));
   const sleepMinutes = sleepLabel?.endsWith(' min') ? sleepLabel.slice(0, -4) : undefined;
 
-  // Idle: no button for a while. Any button wakes it.
+  // Idle: no button for a while. Any button wakes it; the press that wakes it does nothing else
+  // (OK on a hidden Pause shouldn't pause the song).
   const [pressedAt, setPressedAt] = useState(0);
   const [idle, setIdle] = useState(false);
+  const idleNow = useRef(false);
+  const swallowUntil = useRef(0);
   useEffect(() => {
-    const id = setTimeout(() => setIdle(true), IDLE_MS);
+    const id = setTimeout(() => {
+      idleNow.current = true;
+      setIdle(true);
+    }, IDLE_MS);
     return () => clearTimeout(id);
   }, [pressedAt]);
   useTVEventHandler(() => {
+    if (idleNow.current) swallowUntil.current = Date.now() + WAKE_SWALLOW_MS;
+    idleNow.current = false;
     setIdle(false);
     setPressedAt(Date.now());
   });
+  const press = (fn: () => void) => () => {
+    if (Date.now() < swallowUntil.current) return;
+    fn();
+  };
   const shown = useSharedValue(1);
   useEffect(() => {
     shown.set(t.reduceMotion ? (idle ? 0 : 1) : withTiming(idle ? 0 : 1, idle ? HIDE : SHOW));
   }, [idle, shown, t.reduceMotion]);
 
-  // With lyrics: idle, everything but the lyrics fades and they move to the middle. Without:
-  // the cover is drawn big and scaled down while the controls show; the song moves with it.
-  const lyricsOn = hasWords && !!lyrics;
-  const grows = !lyricsOn;
+  // No lyrics (once that's known; while they load the column stays where it was): the column
+  // moves to the middle and the lyrics' side empties.
+  const known = radio || query.isFetched || query.isError;
+  const soloNow = radio || (known && !hasWords);
+  const solo = useSharedValue(soloNow ? 1 : 0);
+  useEffect(() => {
+    if (!known) return;
+    const to = soloNow ? 1 : 0;
+    solo.set(t.reduceMotion ? to : withTiming(to, MOVE));
+  }, [known, soloNow, solo, t.reduceMotion]);
+
+  // The column: the cover is drawn big and scaled down while the controls show; the song and the
+  // controls follow it. Heights of the song's lines and of the controls are measured, so a
+  // one-line title leaves the cover more room.
+  const colW = Math.round(Math.min(380, (width - TV.edgeX * 2 - GUTTER) * 0.4));
+  const left = TV.edgeX;
+  const toMiddle = (width - colW) / 2 - left;
   const areaTop = TV.edgeY;
   const areaH = height - TV.edgeY * 2;
-  const textH = 58;
-  const controlsH = radio ? 72 : 168;
-  const shownH = ART_SMALL + 18 + textH + controlsH;
-  const hiddenH = ART_BIG + 22 + textH;
-  const topShown = areaTop + (areaH - shownH) / 2;
-  const topHidden = grows ? areaTop + (areaH - hiddenH) / 2 : topShown + (ART_SMALL - ART_BIG) / 2;
-  const artMove = topShown + ART_SMALL / 2 - (topHidden + ART_BIG / 2);
-  const textMove = topShown + ART_SMALL + 18 - (topHidden + ART_BIG + 22);
-  const artStyle = useAnimatedStyle(() => ({
-    opacity: grows ? 1 : shown.get(),
-    transform: [{ translateY: (grows ? shown.get() : 1) * artMove }, { scale: 1 + (grows ? shown.get() : 1) * (ART_SMALL / ART_BIG - 1) }],
-  }));
-  const textStyle = useAnimatedStyle(() => ({
-    opacity: grows ? 1 : shown.get(),
-    transform: [{ translateY: (grows ? shown.get() : 1) * textMove }],
-  }));
-  const controlsStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(shown.get(), [0.5, 1], [0, 1], 'clamp'),
-    transform: [{ translateY: (1 - shown.get()) * 16 }],
-  }));
-  const optionsStyle = useAnimatedStyle(() => ({ opacity: interpolate(shown.get(), [0.5, 1], [0, 1], 'clamp') }));
+  const artBig = Math.round(Math.min(colW, height * 0.52));
+  const metaH = useSharedValue(radio ? 50 : 100);
+  const ctrlH = useSharedValue(radio ? 60 : 160);
+  const metaSeen = useSharedValue(false);
+  const ctrlSeen = useSharedValue(false);
 
-  const left = TV.edgeX + 16;
-  const stageLeft = left + COLUMN + 56;
+  const columnStyle = useAnimatedStyle(() => ({ transform: [{ translateX: solo.get() * toMiddle }] }));
+  const artStyle = useAnimatedStyle(() => {
+    const s = shown.get();
+    const m = metaH.get();
+    const artS = Math.max(ART_MIN, Math.min(artBig, areaH - ART_GAP - m - CTRL_GAP - ctrlH.get()));
+    const topS = areaTop + (areaH - (artS + ART_GAP + m + CTRL_GAP + ctrlH.get())) / 2;
+    const topH = areaTop + (areaH - (artBig + ART_GAP + m)) / 2;
+    const centre = topH + artBig / 2 + s * (topS + artS / 2 - (topH + artBig / 2));
+    return { transform: [{ translateY: centre - artBig / 2 }, { scale: 1 + s * (artS / artBig - 1) }] };
+  });
+  const metaStyle = useAnimatedStyle(() => {
+    const s = shown.get();
+    const m = metaH.get();
+    const artS = Math.max(ART_MIN, Math.min(artBig, areaH - ART_GAP - m - CTRL_GAP - ctrlH.get()));
+    const topS = areaTop + (areaH - (artS + ART_GAP + m + CTRL_GAP + ctrlH.get())) / 2;
+    const topH = areaTop + (areaH - (artBig + ART_GAP + m)) / 2;
+    const atS = topS + artS + ART_GAP;
+    const atH = topH + artBig + ART_GAP;
+    return { transform: [{ translateY: atH + s * (atS - atH) }] };
+  });
+  const controlsStyle = useAnimatedStyle(() => {
+    const s = shown.get();
+    const m = metaH.get();
+    const artS = Math.max(ART_MIN, Math.min(artBig, areaH - ART_GAP - m - CTRL_GAP - ctrlH.get()));
+    const topS = areaTop + (areaH - (artS + ART_GAP + m + CTRL_GAP + ctrlH.get())) / 2;
+    return {
+      opacity: interpolate(s, [0.4, 1], [0, 1], 'clamp'),
+      transform: [{ translateY: topS + artS + ART_GAP + m + CTRL_GAP + (1 - s) * 22 }],
+    };
+  });
+
+  const stageLeft = left + colW + GUTTER;
   const stageW = width - stageLeft - TV.edgeX;
-  // Idle, the lyrics slide to the middle of the screen (a move, so they aren't laid out again).
-  const toMiddle = (width - stageW) / 2 - stageLeft;
-  const stageStyle = useAnimatedStyle(() => ({ transform: [{ translateX: lyricsOn ? (1 - shown.get()) * toMiddle : 0 }] }));
+  const stageStyle = useAnimatedStyle(() => ({ opacity: 1 - solo.get() }));
   const backdrop = radio ? (track.Radio?.coverUrl ?? track.Radio?.imageUri) : client?.imageUrl(track, 300);
   const tint = artColor(client?.blurhash(track));
   const circle = t.appearance.pauseStyle === 'circle';
@@ -140,105 +197,115 @@ function NowPlaying({ track }: { track: BaseItem }) {
         {mode === 'spicy' ? <SpicyBackdrop uri={backdrop} /> : <FadeColor color={t.tint(tint)} />}
 
         <Animated.View style={[styles.stage, { left: stageLeft, width: stageW }, stageStyle]} pointerEvents="none">
-          {lyricsOn && lyrics ? (
-            mode === 'spicy' ? (
-              <SpicyLyrics
-                key={`${track.Id}:${lyrics.kind}`}
-                lyrics={lyrics}
-                nowMs={timed.nowMs}
-                durationMs={timed.durationMs}
-                onSeek={(ms) => p().seek(ms / 1000)}
-                layout={{ anchor: ANCHOR, fadeTop: 40, fadeBottom: 60 }}
-              />
-            ) : (
-              <RegularLyricsView
-                key={`${track.Id}:${lyrics.kind}`}
-                lyrics={lyrics}
-                nowMs={timed.nowMs}
-                onSeek={(ms) => p().seek(ms / 1000)}
-                anchor={ANCHOR}
-                fadeColor={t.tint(tint)}
-                fadeTop={40}
-                fadeBottom={60}
-              />
-            )
-          ) : (
-            <View style={styles.center}>
-              <SoundGraph width={Math.max(1, stageW)} height={Math.round(Math.min(height * 0.5, 260))} />
-            </View>
-          )}
-        </Animated.View>
-
-        <TVFocusGuideView autoFocus style={[styles.column, { left, width: COLUMN }]}>
-          <Animated.View style={[styles.abs, { top: topHidden, left: (COLUMN - ART_BIG) / 2 }, artStyle]}>
-            <Artwork item={track} size={ART_BIG} style={styles.art} />
-          </Animated.View>
-          <Animated.View style={[styles.abs, { top: topHidden + ART_BIG + 22, width: COLUMN }, textStyle]}>
-            <Marquee text={track.Name} style={{ fontFamily: t.fonts.black, fontSize: 24, color: t.colors.text }} center />
-            <TT variant="bodyStrong" numberOfLines={1} color={t.colors.textSecondary} style={{ textAlign: 'center', marginTop: 4 }}>
-              {radio ? 'Radio' : artistLine(track)}
-            </TT>
-          </Animated.View>
-          <Animated.View style={[styles.abs, { top: topShown + ART_SMALL + 18 + textH, width: COLUMN, gap: 10 }, controlsStyle]}>
-            {radio ? null : <SeekBar width={COLUMN} />}
-            <View style={styles.transport}>
-              {radio ? null : <IconButton icon="shuffle" label={shuffle ? 'Shuffle, On' : 'Shuffle'} active={shuffle} size={44} memo="shuffle" onPress={() => p().toggleShuffle()} />}
-              {radio ? null : <IconButton icon="play-skip-back" label="Previous" size={48} memo="previous" onPress={() => p().previous()} />}
-              <IconButton
-                icon={playing ? (radio ? 'stop' : 'pause') : 'play'}
-                busy={buffering}
-                label={playing ? (radio ? 'Stop' : 'Pause') : 'Play'}
-                primary={circle}
-                size={60}
-                preferred
-                memo="play"
-                onPress={() => p().toggle()}
-              />
-              {radio ? null : <IconButton icon="play-skip-forward" label="Next" size={48} memo="next" onPress={() => p().next()} />}
-              {radio ? null : (
-                <IconButton
-                  icon="repeat"
-                  label={`Repeat, ${repeat === 'off' ? 'Off' : repeat === 'one' ? 'One' : 'On'}`}
-                  active={repeat !== 'off'}
-                  badge={repeat === 'one' ? '1' : undefined}
-                  size={44}
-                  memo="repeat"
-                  onPress={() => p().cycleRepeat()}
+          {hasWords && lyrics ? (
+            // A new song's lyrics fade in (the old ones go at once, so two never draw together).
+            <Animated.View key={`${track.Id}:${lyrics.kind}:${mode}`} entering={t.reduceMotion ? undefined : FadeIn.duration(420)} style={styles.fill}>
+              {mode === 'spicy' ? (
+                <SpicyLyrics
+                  lyrics={lyrics}
+                  nowMs={timed.nowMs}
+                  durationMs={timed.durationMs}
+                  onSeek={(ms) => p().seek(ms / 1000)}
+                  layout={{ anchor: ANCHOR, fadeTop: 40, fadeBottom: 60 }}
+                />
+              ) : (
+                <RegularLyricsView
+                  lyrics={lyrics}
+                  nowMs={timed.nowMs}
+                  onSeek={(ms) => p().seek(ms / 1000)}
+                  anchor={ANCHOR}
+                  fadeColor={t.tint(tint)}
+                  fadeTop={40}
+                  fadeBottom={60}
                 />
               )}
-            </View>
-            {radio ? null : (
-              <View style={styles.extras}>
-                <IconButton icon={liked ? 'heart' : 'heart-outline'} label={liked ? 'Liked' : 'Like'} active={liked} size={44} memo="like" onPress={() => void setLiked(track, !liked)} />
-                <IconButton
-                  icon="add-circle-outline"
-                  label="Add to Playlist"
-                  size={44}
-                  memo="add-to"
-                  onPress={() => useOverlays.getState().openAddToPlaylist([track], track.Name)}
-                />
-                <IconButton
-                  icon={sleepOn ? 'moon' : 'moon-outline'}
-                  label={sleepLabel ? `Sleep Timer, ${sleepLabel}` : 'Sleep Timer'}
-                  active={sleepOn}
-                  badge={sleepMinutes}
-                  size={44}
-                  memo="sleep"
-                  onPress={() => useOverlays.getState().openOptions(sleepSheet(sleepOn))}
-                />
-                <IconButton icon="list" label="Up Next" size={44} memo="queue" onPress={() => router.push('/queue')} />
-                <IconButton icon="ellipsis-horizontal" label="More" size={44} memo="more" onPress={() => openMenu(track, { fromPlayer: true })} />
-              </View>
-            )}
-          </Animated.View>
-        </TVFocusGuideView>
+            </Animated.View>
+          ) : null}
+        </Animated.View>
 
-        {/* The lyrics' look, top right, away from the player's buttons; it fades with them. */}
-        {lyricsOn ? (
-          <Animated.View style={[styles.options, optionsStyle]}>
-            <LyricsOptions />
-          </Animated.View>
-        ) : null}
+        <Animated.View style={[styles.column, { left, width: colW }, columnStyle]}>
+          <TVFocusGuideView autoFocus style={styles.fill}>
+            <Animated.View style={[styles.abs, { top: 0, left: (colW - artBig) / 2 }, artStyle]}>
+              <Artwork item={track} size={artBig} style={styles.art} />
+            </Animated.View>
+
+            <Animated.View style={[styles.abs, styles.meta, { top: 0, width: colW }, metaStyle]} onLayout={measure(metaH, metaSeen)}>
+              <TT numberOfLines={2} style={[styles.title, { fontFamily: t.fonts.black }]}>
+                {track.Name}
+              </TT>
+              <TT variant="bodyStrong" numberOfLines={1} color="rgba(255,255,255,0.85)" style={styles.line}>
+                {radio ? 'Radio' : artistLine(track)}
+              </TT>
+              {!radio && track.Album ? (
+                <TT variant="caption" numberOfLines={1} color="rgba(255,255,255,0.6)" style={styles.line}>
+                  {track.Album}
+                </TT>
+              ) : null}
+            </Animated.View>
+
+            <Animated.View style={[styles.abs, styles.controls, { top: 0, width: colW }, controlsStyle]} onLayout={measure(ctrlH, ctrlSeen)}>
+              {radio ? null : <SeekBar width={colW} />}
+              <View style={styles.transport}>
+                {radio ? null : (
+                  <IconButton icon="shuffle" label={shuffle ? 'Shuffle, On' : 'Shuffle'} active={shuffle} size={44} memo="shuffle" onPress={press(() => p().toggleShuffle())} />
+                )}
+                {radio ? null : <IconButton icon="play-skip-back" label="Previous" size={48} memo="previous" onPress={press(() => p().previous())} />}
+                <IconButton
+                  icon={playing ? (radio ? 'stop' : 'pause') : 'play'}
+                  busy={buffering}
+                  label={playing ? (radio ? 'Stop' : 'Pause') : 'Play'}
+                  primary={circle}
+                  size={60}
+                  preferred
+                  memo="play"
+                  onPress={press(() => p().toggle())}
+                />
+                {radio ? null : <IconButton icon="play-skip-forward" label="Next" size={48} memo="next" onPress={press(() => p().next())} />}
+                {radio ? null : (
+                  <IconButton
+                    icon="repeat"
+                    label={`Repeat, ${repeat === 'off' ? 'Off' : repeat === 'one' ? 'One' : 'On'}`}
+                    active={repeat !== 'off'}
+                    badge={repeat === 'one' ? '1' : undefined}
+                    size={44}
+                    memo="repeat"
+                    onPress={press(() => p().cycleRepeat())}
+                  />
+                )}
+              </View>
+              {radio ? null : (
+                <View style={styles.extras}>
+                  <IconButton
+                    icon={liked ? 'heart' : 'heart-outline'}
+                    label={liked ? 'Liked' : 'Like'}
+                    active={liked}
+                    size={44}
+                    memo="like"
+                    onPress={press(() => void setLiked(track, !liked))}
+                  />
+                  <IconButton
+                    icon="add-circle-outline"
+                    label="Add to Playlist"
+                    size={44}
+                    memo="add-to"
+                    onPress={press(() => useOverlays.getState().openAddToPlaylist([track], track.Name))}
+                  />
+                  <IconButton
+                    icon={sleepOn ? 'moon' : 'moon-outline'}
+                    label={sleepLabel ? `Sleep Timer, ${sleepLabel}` : 'Sleep Timer'}
+                    active={sleepOn}
+                    badge={sleepMinutes}
+                    size={44}
+                    memo="sleep"
+                    onPress={press(() => useOverlays.getState().openOptions(sleepSheet(sleepOn)))}
+                  />
+                  <IconButton icon="list" label="Up Next" size={44} memo="queue" onPress={press(() => router.push('/queue'))} />
+                  <IconButton icon="ellipsis-horizontal" label="More" size={44} memo="more" onPress={press(() => openMenu(track, { fromPlayer: true }))} />
+                </View>
+              )}
+            </Animated.View>
+          </TVFocusGuideView>
+        </Animated.View>
       </View>
     </FocusScope>
   );
@@ -246,12 +313,17 @@ function NowPlaying({ track }: { track: BaseItem }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  fill: { flex: 1 },
   column: { position: 'absolute', top: 0, bottom: 0 },
   abs: { position: 'absolute' },
-  art: { shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
+  art: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
+  meta: { alignItems: 'center', gap: 4 },
+  title: { fontSize: 26, lineHeight: 31, letterSpacing: -0.5, color: '#FFFFFF', textAlign: 'center' },
+  line: { textAlign: 'center', maxWidth: '100%' },
+  controls: { gap: 10 },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   extras: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 2 },
-  stage: { position: 'absolute', top: 0, bottom: 0 },
-  options: { position: 'absolute', top: TV.edgeY, right: TV.edgeX },
-  center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  // The lyrics stay inside the TV's safe area at the top (their first line rests there) and fade
+  // out toward the bottom edge.
+  stage: { position: 'absolute', top: TV.edgeY, bottom: 12 },
 });

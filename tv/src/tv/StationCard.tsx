@@ -3,10 +3,10 @@
 import type { BaseItem } from '@/api/jellyfin';
 import { usePlayer } from '@/player/store';
 import { useStationOnAir } from '@/radio/live';
+import { openPlayer } from '@/ui/nav';
 import type { Station } from '@/radio/stations';
 import { Card } from '~/tv/Card';
 import { TV } from '~/tv/ui';
-import { router } from 'expo-router';
 
 export function StationCard({ station, size = TV.card, memo, preferred }: { station: Station; size?: number; memo?: string; preferred?: boolean }) {
   const onAir = useStationOnAir(station);
@@ -26,7 +26,7 @@ export function StationCard({ station, size = TV.card, memo, preferred }: { stat
       subtitle={onAir ? `${onAir.title} · ${onAir.artist}` : 'Radio'}
       onPress={() => {
         usePlayer.getState().playStation(station);
-        router.push('/player');
+        openPlayer();
       }}
     />
   );
