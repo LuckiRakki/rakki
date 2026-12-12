@@ -73,15 +73,19 @@ export default function Browse() {
           const shown = p.key === section;
           return (
             <PageShown.Provider key={p.key} value={shown}>
-              <TVFocusGuideView
-                ref={(v: Focusable | null) => {
-                  pages.current.set(p.key, v);
-                }}
-                autoFocus
-                focusable={shown}
-                style={[styles.page, !shown && styles.hidden]}>
-                {p.render()}
-              </TVFocusGuideView>
+              {/* Hidden on a plain View: TVFocusGuideView puts its own display: 'flex' after
+                  the style it's given, so display: 'none' there never hid anything (1.1.0). */}
+              <View style={[styles.page, !shown && styles.hidden]}>
+                <TVFocusGuideView
+                  ref={(v: Focusable | null) => {
+                    pages.current.set(p.key, v);
+                  }}
+                  autoFocus
+                  focusable={shown}
+                  style={styles.fill}>
+                  {p.render()}
+                </TVFocusGuideView>
+              </View>
             </PageShown.Provider>
           );
         })}
@@ -94,4 +98,5 @@ export default function Browse() {
 const styles = StyleSheet.create({
   page: { position: 'absolute', left: TV.pageLeft, top: 0, right: 0, bottom: 0 },
   hidden: { display: 'none' },
+  fill: { flex: 1 },
 });

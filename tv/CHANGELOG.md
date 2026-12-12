@@ -1,5 +1,10 @@
 # Rakki for Google TV
 
+## 1.2.1, update (2026-12-12)
+
+- Fixed: every page (Home, Search, Your Library, Radio, Settings) showed on top of each other a
+  couple of seconds after opening. The pages kept for quick switching weren't really hidden.
+
 ## 1.2.0, update (2026-12-12)
 
 - Player: new buttons under the controls for Like, Add to Playlist, Sleep Timer (the moon shows
