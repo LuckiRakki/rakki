@@ -1,5 +1,17 @@
 # Rakki for Google TV
 
+## 1.3.1, update (2026-12-12)
+
+- Smoother lyrics: lines that aren't changing are drawn once and reused, so each frame redraws
+  only the line being sung (it redrew every line on screen, word by word, every frame), and a
+  frame where nothing changed isn't redrawn at all.
+- Settings → Performance, for TVs that can't keep up: Background (Still Blur keeps the blurred
+  cover without the motion), Animations (Fewer), Lyrics Effects (Light: the words only sweep),
+  Lyrics Edge Fade (off saves a full-screen layer every frame), and Frame Rate (moved here).
+- After a song change, the last song's lyrics are let go a moment later instead of at once,
+  while the screen could still be drawing them.
+- The server log now names the TV's Android version instead of calling it iOS.
+
 ## 1.3.0, update (2026-12-12)
 
 - New look for getting around: tabs across the top (Search, Home, Your Library, Radio, and

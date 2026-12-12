@@ -16,6 +16,7 @@ import { Focus } from '~/tv/Focus';
 import { LYRIC_SIZES, setLyricAlign, setLyricSize, useLyricAlign, useLyricSize } from '~/tv/lyricsLook';
 import { TT, TV } from '~/tv/ui';
 import { setFrameMeter, useFrameMeter } from '~/tv/FrameMeter';
+import { setPerformance, usePerformance } from '~/tv/performance';
 
 const INK = '#0B0B0D';
 
@@ -101,6 +102,7 @@ export function Settings() {
   const frameMeter = useFrameMeter((x) => x.on);
   const lyricAlign = useLyricAlign();
   const look = useAppearance();
+  const perf = usePerformance();
   const others = accounts.filter((a) => !session || accountKey(a) !== accountKey(session));
   const quality = BITRATE_OPTIONS.find((o) => o.value === s.wifiBitrate) ?? BITRATE_OPTIONS[0];
   const stamp = buildStamp();
@@ -222,17 +224,49 @@ export function Settings() {
             onPress={() => look.set('glass', next(['frost', 'clear', 'tint'] as const, look.glass))}
           />
           <Row
-            label="Moving Background"
-            detail="How fast the album cover flows behind the player"
-            value={look.playerMotion === 0 ? 'Still' : look.playerMotion < 1 ? 'Slow' : look.playerMotion > 1 ? 'Fast' : 'Normal'}
-            memo="motion"
-            onPress={() => look.set('playerMotion', next([1, 1.6, 0, 0.5], look.playerMotion))}
-          />
-          <Row
             label="Pause Button"
             value={look.pauseStyle === 'circle' ? 'Circle' : 'Plain'}
             memo="pause-style"
             onPress={() => look.set('pauseStyle', look.pauseStyle === 'circle' ? 'plain' : 'circle')}
+          />
+        </Group>
+
+        <Group title="Performance">
+          <Row
+            label="Background"
+            detail={look.playerMotion === 0 ? 'The blurred album cover, still: the lightest' : 'The blurred album cover, flowing'}
+            value={look.playerMotion === 0 ? 'Still Blur' : look.playerMotion < 1 ? 'Slow' : look.playerMotion > 1 ? 'Fast' : 'Normal'}
+            memo="motion"
+            onPress={() => look.set('playerMotion', next([1, 1.6, 0, 0.5], look.playerMotion))}
+          />
+          <Row
+            label="Animations"
+            detail={look.motion === 'reduced' ? 'Fewer: screens and panels switch straight away, and the background stays still' : 'Everything slides and settles'}
+            value={look.motion === 'reduced' ? 'Fewer' : 'Full'}
+            memo="animations"
+            onPress={() => look.set('motion', look.motion === 'reduced' ? 'system' : 'reduced')}
+          />
+          <Row
+            label="Lyrics Effects"
+            detail={perf.lightLyrics ? 'Light: the words only sweep (no popping or glow)' : 'Full: the words pop, lift and glow as they\'re sung'}
+            value={perf.lightLyrics ? 'Light' : 'Full'}
+            memo="lyrics-effects"
+            onPress={() => setPerformance('lightLyrics', !perf.lightLyrics)}
+          />
+          <Row
+            label="Lyrics Edge Fade"
+            detail="The lyrics fade out at the top and bottom (one more layer drawn every frame)"
+            value={onOff(perf.lyricsFade)}
+            memo="lyrics-fade"
+            onPress={() => setPerformance('lyricsFade', !perf.lyricsFade)}
+          />
+          <Row
+            icon="pulse-outline"
+            label="Frame Rate"
+            detail="Show how many frames a second the TV draws, in the corner"
+            value={onOff(frameMeter)}
+            memo="frame-meter"
+            onPress={() => setFrameMeter(!frameMeter)}
           />
         </Group>
 
@@ -245,14 +279,6 @@ export function Settings() {
             onPress={() => undefined}
           />
           <Row icon="refresh" label="Check for Updates" detail="New versions also download by themselves when Rakki opens" memo="updates" onPress={() => void checkForUpdate(false)} />
-          <Row
-            icon="pulse-outline"
-            label="Frame Rate"
-            detail="Show how many frames a second the TV draws, in the corner"
-            value={onOff(frameMeter)}
-            memo="frame-meter"
-            onPress={() => setFrameMeter(!frameMeter)}
-          />
         </Group>
       </View>
     </ScrollView>

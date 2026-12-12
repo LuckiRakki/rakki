@@ -33,6 +33,7 @@ import { useLyricsStyle } from '@/lyrics/style';
 import type { Lyrics } from '@/lyrics/types';
 import { SCROLL_MS, SPICY_LAYOUT_DEFAULTS, SpicyScene, type SpicyLayout } from '@/spicy/scene';
 import { useTheme } from '@/ui/theme';
+import { usePerformance } from '~/tv/performance';
 
 function emptyPicture(): SkPicture {
   const rec = Skia.PictureRecorder();
@@ -54,6 +55,10 @@ const CULL_MARGIN = 160;
 const GLIDE = { duration: SCROLL_MS, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 /** The settings a TV always draws with (see the top of this file). */
 const LIGHT = { lineGlowEnabled: false, lineBlurEnabled: false } as const;
+/** Settings → Performance → Lyrics Effects: Light. The words only sweep. */
+const LIGHTER = { wordPop: 0, wordLift: 0, letterPop: 0, glowEnabled: false } as const;
+/** After a song changes, how long the last song's pictures are kept before they're freed. */
+const FREE_LATER_MS = 600;
 
 /** Frees old pictures on the UI thread, between draws and after the newer picture is up. */
 function disposePictures(pictures: SkPicture[]) {
@@ -90,9 +95,11 @@ export function SpicyLyricsView({
   const lead = useFont(files[faces.bold], fontSize);
   const bg = useFont(files[faces.semibold], fontSize * 0.75);
   const credits = useFont(files[faces.semibold], 16);
+  const light = usePerformance((p) => p.lightLyrics);
+  const edgeFade = usePerformance((p) => p.lyricsFade);
   const settings = useMemo(
-    () => ({ ...style.spicy, ...LIGHT, color: style.color === 'accent' ? t.colors.accent : '#ffffff' }),
-    [style.spicy, style.color, t.colors.accent],
+    () => ({ ...style.spicy, ...LIGHT, ...(light ? LIGHTER : null), color: style.color === 'accent' ? t.colors.accent : '#ffffff' }),
+    [style.spicy, style.color, t.colors.accent, light],
   );
   const [blank] = useState(emptyPicture);
   const frame = useSharedValue<Frame>({ pic: blank, y: 0 });
@@ -109,6 +116,7 @@ export function SpicyLyricsView({
       fadeBottom: layout.fadeBottom,
     });
     s.cullMargin = CULL_MARGIN;
+    s.cacheRows = true;
     return s;
   }, [lyrics, lead, bg, credits, size.w, size.h, settings, layout.anchor, layout.fadeTop, layout.fadeBottom]);
 
@@ -122,6 +130,8 @@ export function SpicyLyricsView({
     let seq = scene.glideSeq;
     let glideEnds = 0;
     let followed = Number.NaN;
+    /** Where the picture up now was recorded (NaN: nothing recorded by this run yet). */
+    let drawnY = Number.NaN;
     const bounds = Skia.XYWHRect(0, 0, size.w, size.h);
     const rec = Skia.PictureRecorder();
     const old: SkPicture[] = [];
@@ -172,6 +182,13 @@ export function SpicyLyricsView({
         }, REST_CHECK_MS);
         return;
       }
+      // Nothing changed but the scroll (moved on the UI thread): keep the picture up. Once a
+      // glide ends, one more so rows that scrolled in are there.
+      if (scene.drawStill && (y === drawnY || now <= glideEnds)) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
+      drawnY = y;
       scene.drawUnfaded(rec.beginRecording(bounds));
       const next = rec.finishRecordingAsPicture();
       old.push(up);
@@ -184,13 +201,17 @@ export function SpicyLyricsView({
     return () => {
       cancelAnimationFrame(raf);
       if (rest) clearTimeout(rest);
-      if (old.length) scheduleOnUI(disposePictures, old.splice(0));
+      // Not straight away: the screen may still be showing one of them for a frame or two.
+      const last = old.splice(0);
+      if (last.length) setTimeout(() => scheduleOnUI(disposePictures, last), FREE_LATER_MS);
     };
   }, [scene, active, size.w, size.h, nowMs, durationMs, frame, shownY]);
 
   useEffect(() => {
     if (!scene) return;
-    return () => scene.dispose();
+    return () => {
+      setTimeout(() => scene.dispose(), FREE_LATER_MS);
+    };
   }, [scene]);
 
   useEffect(() => {
@@ -224,7 +245,7 @@ export function SpicyLyricsView({
   const h = Math.max(1, size.h);
   const top = scene?.scrollState.top ?? 0;
   const { fadeTop, fadeBottom } = layout;
-  const fading = fadeTop > 0 || fadeBottom > 0;
+  const fading = edgeFade && (fadeTop > 0 || fadeBottom > 0);
   const stops = useDerivedValue(() => {
     const ft = fadeTop * Math.max(0, Math.min(1, (top - shownY.get()) / Math.max(1, fadeTop)));
     return [0, Math.min(0.49, Math.round(ft) / h), Math.max(0.51, 1 - Math.round(fadeBottom) / h), 1];

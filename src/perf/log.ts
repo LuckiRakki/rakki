@@ -268,7 +268,7 @@ function header(): string {
   return [
     'Rakki performance log',
     `App ${appVersion()} (update ${stamp.update ?? 'built in'}${stamp.commit ? `, ${stamp.commit}` : ''})`,
-    `${Device.modelName ?? 'iPhone'} (${Device.modelId ?? '?'}), iOS ${Device.osVersion ?? '?'}, ${Device.totalMemory ? `${Math.round(Device.totalMemory / 1e9)} GB` : '? GB'} RAM`,
+    `${Device.modelName ?? 'iPhone'} (${Device.modelId ?? '?'}), ${Platform.OS === 'android' ? 'Android' : 'iOS'} ${Device.osVersion ?? '?'}, ${Device.totalMemory ? `${Math.round(Device.totalMemory / 1e9)} GB` : '? GB'} RAM`,
     `Hardware readings: ${RakkiAudio?.deviceStats ? 'yes' : 'no (needs the 1.6.0 native build)'}`,
   ].join('\n');
 }

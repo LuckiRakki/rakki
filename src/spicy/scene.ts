@@ -20,6 +20,8 @@ import {
   type SkImage,
   type SkMaskFilter,
   type SkPaint,
+  type SkPicture,
+  type SkPictureRecorder,
   type SkRect,
   type SkShader,
 } from '@shopify/react-native-skia';
@@ -242,6 +244,16 @@ export class SpicyScene {
   glideSeq = 0;
   glideAnimated = false;
   cullMargin = 40;
+  /**
+   * Rakki TV: rows that aren't changing are recorded once into their own small picture and
+   * replayed, so a frame redraws only the line being sung (the rest used to cost a TV's
+   * JavaScript most of each frame, word by word).
+   */
+  cacheRows = false;
+  private readonly rowPics = new Map<Row, { key: string; pic: SkPicture }>();
+  private rowRec: SkPictureRecorder | null = null;
+  /** Row opacities still easing (cleared once each one reaches its target). */
+  private fading = false;
   /** A swipe's leftover speed (px/s), coasting to a stop like an iOS scroll view. */
   private flingV = 0;
   /** Profile pictures for the credits, by URL (loaded by the view). */
@@ -660,6 +672,14 @@ export class SpicyScene {
     return this.live.size === 0 && this.flingV === 0 && !this.manual && this.scrollT >= 1;
   }
 
+  /**
+   * Another frame would look the same, apart from where it's scrolled to: nothing animating, no
+   * row fading, no interlude dots. Rakki TV skips recording then (it moves the picture itself).
+   */
+  get drawStill(): boolean {
+    return this.live.size === 0 && !this.fading && !this.dots.visible && this.flingV === 0 && !this.manual;
+  }
+
   tick(ms: number, dt: number, durationMs = 0) {
     dt = Math.min(MAX_FRAME_S, Math.max(0, dt));
     const now = Date.now();
@@ -696,6 +716,7 @@ export class SpicyScene {
 
     // Depth-of-field blur by distance from the last lit line.
     const step = this.settings.lineBlurEnabled && !this.manual ? this.settings.blurPerLine : 0;
+    let fading = false;
     for (let i = 0; i < this.rows.length; i++) {
       const row = this.rows[i];
       const d = this.focusRow < 0 ? 0 : Math.abs(i - this.focusRow);
@@ -703,8 +724,11 @@ export class SpicyScene {
       row.near = (this.focusRow < 0 ? i : d) <= 3;
       const target = row.kind === 'unsynced' ? 1 : OPACITY[row.phase];
       row.opacity += (target - row.opacity) * (1 - Math.exp(-dt / OPACITY_TAU));
-      if (jumped) row.opacity = target;
+      // It never quite arrives on its own; snap the last bit so a still row stays still.
+      if (jumped || Math.abs(target - row.opacity) < 0.004) row.opacity = target;
+      else fading = true;
     }
+    this.fading = fading;
 
     // Follow the singer.
     const target = this.scrollGroup(ms);
@@ -1045,6 +1069,8 @@ export class SpicyScene {
     free(this.glowPaint);
     free(this.imagePaint);
     this.images.clear();
+    for (const c of this.rowPics.values()) free(c.pic);
+    this.rowPics.clear();
   }
 
   /** Where the content is scrolled to now, where the current glide ends, and the resting top. */
@@ -1101,9 +1127,21 @@ export class SpicyScene {
       const top = row.top + this.scrollY + shift;
       if (top > this.height + this.cullMargin || top + row.height < -this.cullMargin) continue;
 
+      if (this.cacheRows && this.drawCachedRow(canvas, row, top, glowMul)) continue;
+      this.drawRow(canvas, row, top, glowMul);
+    }
+
+    if (this.dots.visible && this.dots.after >= 0) {
+      const after = this.rows[this.dots.after];
+      this.drawDots(canvas, after.top + after.height + this.scrollY);
+    }
+  }
+
+  private drawRow(canvas: SkCanvas, row: Row, top: number, glowMul: number) {
+    {
       if (row.kind === 'unsynced') {
         this.drawPlainText(canvas, row, top, 0.85, 0);
-        continue;
+        return;
       }
       if (row.glow) {
         this.drawPlainRow(canvas, row, top, glowMul);
@@ -1111,11 +1149,31 @@ export class SpicyScene {
         this.drawWordRow(canvas, row, top, glowMul);
       }
     }
+  }
 
-    if (this.dots.visible && this.dots.after >= 0) {
-      const after = this.rows[this.dots.after];
-      this.drawDots(canvas, after.top + after.height + this.scrollY);
+  /**
+   * A row that isn't changing, replayed from its own picture (recorded again only when its look
+   * changes: sung, faded, blurred). False for a row that's animating: draw it as usual.
+   */
+  private drawCachedRow(canvas: SkCanvas, row: Row, top: number, glowMul: number): boolean {
+    if (this.live.has(row) || row.phase === 'active') return false;
+    const key = `${row.phase}|${row.opacity.toFixed(3)}|${row.blur.toFixed(2)}|${row.near ? 1 : 0}|${row.avatar && this.images.has(row.avatar) ? 1 : 0}`;
+    let cached = this.rowPics.get(row);
+    if (!cached || cached.key !== key) {
+      const rec = (this.rowRec ??= Skia.PictureRecorder());
+      const pad = row.size;
+      this.drawRow(rec.beginRecording(Skia.XYWHRect(-pad, -pad, this.width + pad * 2, row.height + pad * 2)), row, 0, glowMul);
+      const pic = rec.finishRecordingAsPicture();
+      // Frames already recorded keep their own reference to the old one.
+      if (cached) free(cached.pic);
+      cached = { key, pic };
+      this.rowPics.set(row, cached);
     }
+    canvas.save();
+    canvas.translate(0, top);
+    canvas.drawPicture(cached.pic);
+    canvas.restore();
+    return true;
   }
 
   private maskFor(radius: number): SkMaskFilter | null {
