@@ -7,6 +7,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { signOut, switchAccount } from '@/auth/actions';
 import { accountKey, useAuth } from '@/auth/store';
 import { useAppearance } from '@/appearance/store';
+import { useLyricsStyle } from '@/lyrics/style';
 import { appVersion, buildStamp, checkForUpdate } from '@/lib/updates';
 import { BITRATE_OPTIONS, useSettings } from '@/settings/store';
 import { Ionicons } from '@/ui/Icon';
@@ -237,7 +238,12 @@ export function Settings() {
             detail={look.playerMotion === 0 ? 'The blurred album cover, still: the lightest' : 'The blurred album cover, flowing'}
             value={look.playerMotion === 0 ? 'Still Blur' : look.playerMotion < 1 ? 'Slow' : look.playerMotion > 1 ? 'Fast' : 'Normal'}
             memo="motion"
-            onPress={() => look.set('playerMotion', next([1, 1.6, 0, 0.5], look.playerMotion))}
+            onPress={() => {
+              const to = next([1, 1.6, 0, 0.5], look.playerMotion);
+              look.set('playerMotion', to);
+              // The player's background is the lyrics' own (its Movement), so it follows too.
+              useLyricsStyle.getState().set('backdropMotion', to);
+            }}
           />
           <Row
             label="Animations"

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rakki",
     "slug": "rakki",
-    "version": "1.3.3",
+    "version": "1.3.4",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "scheme": "rakkitv",

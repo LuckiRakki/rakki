@@ -1,5 +1,9 @@
 # Rakki for Google TV
 
+## 1.3.4, update (2026-12-12)
+
+- Fixed: Settings → Performance → Background → Still Blur didn't stop the player's background.
+
 ## 1.3.3, update (2026-12-12)
 
 - Uses less memory: only Home and the last two pages you visited stay ready for quick switching

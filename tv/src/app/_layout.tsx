@@ -23,6 +23,7 @@ import { startStationSync } from '@/radio/stationSync';
 import { ensureSearchIndex } from '@/search/index';
 import { loadRecentSearches } from '@/search/recent';
 import { checkForUpdate } from '@/lib/updates';
+import { useLyricsStyle } from '@/lyrics/style';
 import { prefetchMusicVideos } from '@/video/musicVideos';
 import { backdropScreenLayout, useBackdropClock } from '@/ui/AppBackdrop';
 import { ICON_FONT } from '@/ui/Icon';
@@ -151,6 +152,12 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
   // offers to restart into it (lib/updates.ts; published by tv.yml on the "tv" channel).
   useEffect(() => {
     void checkForUpdate();
+  }, []);
+
+  // Settings → Performance → Background: Still Blur stops the player's background too (1.3.2 set
+  // only the app's, so a TV already on Still gets the player's matched here).
+  useEffect(() => {
+    if (useAppearance.getState().playerMotion === 0) useLyricsStyle.getState().set('backdropMotion', 0);
   }, []);
 
   useEffect(() => {
