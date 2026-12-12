@@ -5,8 +5,9 @@
 // the controls fade and drop away and the cover grows into their space, so only the cover, the
 // song and the lyrics stay (like the phone's sideways player); any button brings them back, and
 // the press that wakes them only wakes them. Back closes it.
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image } from 'expo-image';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
@@ -34,6 +35,7 @@ import { IconButton } from '~/tv/Buttons';
 import { FocusScope } from '~/tv/Focus';
 import { TVFocusGuideView, useTVEventHandler } from '~/tv/platform';
 import { SeekBar } from '~/tv/SeekBar';
+import { useShell } from '~/tv/shell';
 import { TT, TV } from '~/tv/ui';
 
 /** How long the controls stay after the last button. */
@@ -56,7 +58,24 @@ const ANCHOR = 0.42;
 /** A press this soon after waking the controls only woke them. */
 const WAKE_SWALLOW_MS = 450;
 
+/** How long after the player opens the browse screen behind it is unloaded (its fade is done). */
+const UNLOAD_AFTER_MS = 600;
+
 export default function PlayerScreen() {
+  // Once the player is fully in, the browse screen behind lets go of everything (Lucki's TV has
+  // little memory to spare); leaving starts bringing it back before the player fades out.
+  useFocusEffect(
+    useCallback(() => {
+      const id = setTimeout(() => {
+        useShell.setState({ playerOpen: true });
+        setTimeout(() => void Image.clearMemoryCache().catch(() => {}), 400);
+      }, UNLOAD_AFTER_MS);
+      return () => {
+        clearTimeout(id);
+        useShell.setState({ playerOpen: false });
+      };
+    }, []),
+  );
   const track = usePlayer((s) => s.queue[s.index]?.item);
   // The queue ran out or was cleared: nothing to show.
   useEffect(() => {

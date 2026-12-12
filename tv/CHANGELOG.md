@@ -1,5 +1,10 @@
 # Rakki for Google TV
 
+## 1.3.5, update (2026-12-12)
+
+- While the player is open, everything behind it is let go (the pages, their covers and rows),
+  so the player has the TV's memory to itself; it all comes back as you leave the player.
+
 ## 1.3.4, update (2026-12-12)
 
 - Fixed: Settings → Performance → Background → Still Blur didn't stop the player's background.

@@ -8,9 +8,16 @@ export type Section = 'search' | 'home' | 'library' | 'radio' | 'settings';
 /** The tabs in order (pages slide in from the side they're on). */
 export const SECTIONS: Section[] = ['search', 'home', 'library', 'radio', 'settings'];
 
-export const useShell = create<{ section: Section; navFocused: boolean; setSection(s: Section): void }>((set) => ({
+export const useShell = create<{
+  section: Section;
+  navFocused: boolean;
+  /** The player is open: the browse screen behind it lets go of its pages (memory). */
+  playerOpen: boolean;
+  setSection(s: Section): void;
+}>((set) => ({
   section: 'home',
   navFocused: false,
+  playerOpen: false,
   setSection: (section) => set({ section }),
 }));
 

@@ -74,6 +74,10 @@ export default function Browse() {
     }, 120);
   });
 
+  // Under the player, nothing: its pages, covers and rows come back (from the cache) on the way out.
+  const playerOpen = useShell((s) => s.playerOpen);
+  if (playerOpen) return <View style={{ flex: 1 }} />;
+
   return (
     <FocusScope>
       <View style={{ flex: 1 }}>
