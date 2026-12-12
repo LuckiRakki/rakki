@@ -1,7 +1,7 @@
 {
   "name": "rakki",
   "main": "expo-router/entry",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@expo-google-fonts/atkinson-hyperlegible-next": "^0.4.1",

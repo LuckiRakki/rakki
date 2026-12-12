@@ -6,6 +6,15 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.5.3 (2026-12-12)
+- **The player opens with its moving background already there.** With Look → Now Playing →
+  Background → Moving, the player used to slide up showing the plain colour and the cover
+  flashed in a moment later. It now waits for the blurred cover first (usually already made by
+  the app's own background, so it opens at once; a cover not made yet holds it back at most
+  0.6 s). The mini player, its swipe up and every other way into the player do this.
+- The moving cover (Kawarp, everywhere it shows) fades in the first time instead of popping in,
+  and a screen opening over one that already shows the same cover has it from the first frame.
+
 ## 2.5.2 (2026-12-05)
 - **The lyrics screen turns sideways too.** With Look → Now Playing → Turn for Full Screen on,
   turning the phone on the lyrics screen now gives the full screen lyrics (the cover, song and
