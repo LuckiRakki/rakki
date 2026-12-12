@@ -1,58 +1,57 @@
 // Spicy Lyrics on a TV. The same word-by-word scene as the phone (src/spicy/SpicyLyricsView.tsx),
-// made lighter for a TV's slower chip, which is what made the lyrics feel like 20 frames a second:
+// made lighter for a TV's slower chip and smaller memory:
 //
-// - The scroll moves on the UI thread. The scene is recorded on the JavaScript thread, which on a
-//   TV manages about 30 pictures a second; each picture remembers where it was scrolled to, and
-//   the UI thread moves it the rest of the way at the screen's full rate, with the same glide.
-//   Line changes (the biggest motion on screen) are smooth even when the words step at 30.
-// - The edge fade is drawn by the UI thread around the moved picture (it can't be baked in).
+// - Each picture goes straight to Skia's native view from the JavaScript thread. Nothing Skia
+//   passes through Reanimated: on Lucki's 32-bit, 1.75 GB TV, Skia objects handed to the
+//   animation thread every frame were freed there and crashed Rakki (1.3.0's N1 crashes).
+// - Rows that aren't changing are recorded once and replayed (scene.cacheRows), and a frame where
+//   nothing changed isn't drawn at all, so a frame costs about one sung line.
 // - No glow around the lines near the sung one and no blur on the lines away from it: both draw
 //   every word on screen through a blur filter on every frame. The sung words still glow.
+// - Settings → Performance can make the words only sweep, and drop the edge fade (a layer).
 // - Nothing to touch on a TV, so no gestures.
-import {
-  Canvas,
-  Group,
-  LinearGradient,
-  Picture,
-  Rect,
-  Skia,
-  useFont,
-  vec,
-  type SkImage,
-  type SkPicture,
-} from '@shopify/react-native-skia';
-import { useEffect, useMemo, useState } from 'react';
+import { Skia, SkiaPictureView, useFont, type SkImage, type SkPicture } from '@shopify/react-native-skia';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
-import { Easing, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
-import { scheduleOnUI } from 'react-native-worklets';
 import { useShallow } from 'zustand/react/shallow';
 
 import { FONT_FILES, FONTS } from '@/appearance/fonts';
 import { useAppActive, useInBackground } from '@/lib/appActive';
 import { useLyricsStyle } from '@/lyrics/style';
 import type { Lyrics } from '@/lyrics/types';
-import { SCROLL_MS, SPICY_LAYOUT_DEFAULTS, SpicyScene, type SpicyLayout } from '@/spicy/scene';
+import { SPICY_LAYOUT_DEFAULTS, SpicyScene, type SpicyLayout } from '@/spicy/scene';
 import { useTheme } from '@/ui/theme';
 import { usePerformance } from '~/tv/performance';
 
-function emptyPicture(): SkPicture {
-  const rec = Skia.PictureRecorder();
-  rec.beginRecording(Skia.XYWHRect(0, 0, 1, 1));
-  return rec.finishRecordingAsPicture();
+/** Skia's own bridge to its native views (what its Canvas uses). */
+declare const SkiaViewApi: { setJsiProperty(nativeId: number, name: string, value: unknown): void };
+
+/** The view's handle: on a TV, its native id; in the web preview, a setPicture of its own. */
+type PictureViewHandle = { nativeId?: number; redraw(): void; setPicture?(pic: SkPicture): void };
+
+function show(v: PictureViewHandle, pic: SkPicture) {
+  if (v.setPicture) {
+    v.setPicture(pic);
+    return;
+  }
+  SkiaViewApi.setJsiProperty(v.nativeId!, 'picture', pic);
+  v.redraw();
+}
+
+function free(pic: SkPicture | undefined) {
+  try {
+    pic?.dispose();
+  } catch {}
 }
 
 /** How long everything must be still (paused, nothing moving) before drawing rests. */
 const SETTLE_MS = 1500;
-/** Pictures kept after they're replaced, in case the screen is a few frames behind. */
-const KEEP_PICTURES = 4;
+/** Pictures kept after they're replaced, in case the screen is a frame or two behind. */
+const KEEP_PICTURES = 3;
 /** While resting, how often to look for play or a seek. */
 const REST_CHECK_MS = 50;
 /** A chip that can't keep up draws every other frame: a steady 30 looks smoother than 60 with stutters. */
 const SLOW_FRAME_MS = 22;
-/** Rows drawn this far past the edges, so a picture moved ahead of the next one never shows a gap. */
-const CULL_MARGIN = 160;
-/** The scene's own glide (the web mod's cubic-bezier(0.22, 1, 0.36, 1)). */
-const GLIDE = { duration: SCROLL_MS, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 /** The settings a TV always draws with (see the top of this file). */
 const LIGHT = { lineGlowEnabled: false, lineBlurEnabled: false } as const;
 /** Settings → Performance → Lyrics Effects: Light. The words only sweep. */
@@ -60,17 +59,9 @@ const LIGHTER = { wordPop: 0, wordLift: 0, letterPop: 0, glowEnabled: false } as
 /** After a song changes, how long the last song's pictures are kept before they're freed. */
 const FREE_LATER_MS = 600;
 
-/** Frees old pictures on the UI thread, between draws and after the newer picture is up. */
-function disposePictures(pictures: SkPicture[]) {
-  'worklet';
-  for (const p of pictures) p.dispose();
-}
-
 /** Credits' profile pictures, kept for the session. */
 const avatarCache = new Map<string, SkImage>();
 
-/** A recorded picture and the scroll position it was recorded at. */
-type Frame = { pic: SkPicture; y: number };
 
 export function SpicyLyricsView({
   lyrics,
@@ -101,10 +92,7 @@ export function SpicyLyricsView({
     () => ({ ...style.spicy, ...LIGHT, ...(light ? LIGHTER : null), color: style.color === 'accent' ? t.colors.accent : '#ffffff' }),
     [style.spicy, style.color, t.colors.accent, light],
   );
-  const [blank] = useState(emptyPicture);
-  const frame = useSharedValue<Frame>({ pic: blank, y: 0 });
-  /** Where the content shows now: glides on the UI thread, follows the pictures otherwise. */
-  const shownY = useSharedValue(0);
+  const view = useRef<PictureViewHandle>(null);
   const active = useAppActive();
   const away = useInBackground();
 
@@ -115,29 +103,22 @@ export function SpicyLyricsView({
       fadeTop: layout.fadeTop,
       fadeBottom: layout.fadeBottom,
     });
-    s.cullMargin = CULL_MARGIN;
     s.cacheRows = true;
     return s;
   }, [lyrics, lead, bg, credits, size.w, size.h, settings, layout.anchor, layout.fadeTop, layout.fadeBottom]);
 
   useEffect(() => {
-    if (!scene || !active) return;
+    if (!scene || !active || away) return;
     let raf = 0;
     let rest: ReturnType<typeof setTimeout> | null = null;
     let last = 0;
     let lastMs = -1;
     let movedAt = 0;
-    let seq = scene.glideSeq;
-    let glideEnds = 0;
-    let followed = Number.NaN;
-    /** Where the picture up now was recorded (NaN: nothing recorded by this run yet). */
+    /** Where the picture up now was scrolled to (NaN: nothing drawn by this run yet). */
     let drawnY = Number.NaN;
     const bounds = Skia.XYWHRect(0, 0, size.w, size.h);
     const rec = Skia.PictureRecorder();
     const old: SkPicture[] = [];
-    // The picture up now, kept here (reading the shared value back from this thread every frame
-    // would wait on the UI thread each time).
-    let up = frame.value.pic;
     let avg = 1000 / 60;
     let skip = false;
     let odd = false;
@@ -155,23 +136,7 @@ export function SpicyLyricsView({
       last = now;
       const ms = nowMs();
       scene.tick(ms, dt, durationMs());
-      const { y, to } = scene.scrollState;
-      // A new glide: the UI thread runs it at full rate. A jump (a seek): straight there.
-      // Otherwise (resting, or unsynced lyrics creeping down) it follows the pictures.
-      if (scene.glideSeq !== seq) {
-        seq = scene.glideSeq;
-        if (scene.glideAnimated) {
-          shownY.set(withTiming(to, GLIDE));
-          glideEnds = now + SCROLL_MS;
-        } else {
-          shownY.set(to);
-          glideEnds = 0;
-        }
-        followed = Number.NaN;
-      } else if (now > glideEnds && y !== followed) {
-        followed = y;
-        shownY.set(y);
-      }
+      const y = scene.scrollState.y;
       if (ms !== lastMs || !scene.settled) movedAt = now;
       lastMs = ms;
       if (now - movedAt > SETTLE_MS) {
@@ -182,19 +147,21 @@ export function SpicyLyricsView({
         }, REST_CHECK_MS);
         return;
       }
-      // Nothing changed but the scroll (moved on the UI thread): keep the picture up. Once a
-      // glide ends, one more so rows that scrolled in are there.
-      if (scene.drawStill && (y === drawnY || now <= glideEnds)) {
+      // Nothing changed since the last picture: keep it up.
+      if (scene.drawStill && y === drawnY) {
         raf = requestAnimationFrame(step);
         return;
       }
       drawnY = y;
-      scene.drawUnfaded(rec.beginRecording(bounds));
-      const next = rec.finishRecordingAsPicture();
-      old.push(up);
-      up = next;
-      frame.value = { pic: next, y };
-      if (old.length >= KEEP_PICTURES * 2) scheduleOnUI(disposePictures, old.splice(0, old.length - KEEP_PICTURES));
+      const canvas = rec.beginRecording(bounds);
+      if (edgeFade) scene.draw(canvas);
+      else scene.drawUnfaded(canvas);
+      const pic = rec.finishRecordingAsPicture();
+      // Straight to the native view: the picture never goes through the animation thread.
+      if (view.current) show(view.current, pic);
+      old.push(pic);
+      // The view holds the newest; older ones are let go a few frames later.
+      while (old.length > KEEP_PICTURES) free(old.shift());
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -202,10 +169,10 @@ export function SpicyLyricsView({
       cancelAnimationFrame(raf);
       if (rest) clearTimeout(rest);
       // Not straight away: the screen may still be showing one of them for a frame or two.
-      const last = old.splice(0);
-      if (last.length) setTimeout(() => scheduleOnUI(disposePictures, last), FREE_LATER_MS);
+      const keep = old.splice(0);
+      setTimeout(() => keep.forEach(free), FREE_LATER_MS);
     };
-  }, [scene, active, size.w, size.h, nowMs, durationMs, frame, shownY]);
+  }, [scene, active, away, size.w, size.h, nowMs, durationMs, edgeFade]);
 
   useEffect(() => {
     if (!scene) return;
@@ -237,36 +204,9 @@ export function SpicyLyricsView({
     };
   }, [scene]);
 
-  // The picture, moved from where it was recorded to where the content shows now.
-  const pic = useDerivedValue(() => frame.get().pic);
-  const shift = useDerivedValue(() => [{ translateY: shownY.get() - frame.get().y }]);
-  // The edge fade (the scene's own, drawn here): the top one grows in only as lines scroll up
-  // under it, so the first line isn't dimmed while it rests at the top.
-  const h = Math.max(1, size.h);
-  const top = scene?.scrollState.top ?? 0;
-  const { fadeTop, fadeBottom } = layout;
-  const fading = edgeFade && (fadeTop > 0 || fadeBottom > 0);
-  const stops = useDerivedValue(() => {
-    const ft = fadeTop * Math.max(0, Math.min(1, (top - shownY.get()) / Math.max(1, fadeTop)));
-    return [0, Math.min(0.49, Math.round(ft) / h), Math.max(0.51, 1 - Math.round(fadeBottom) / h), 1];
-  });
-
   return (
     <View style={{ flex: 1 }} onLayout={(e: LayoutChangeEvent) => setSize({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
-      {scene && !away ? (
-        <Canvas style={{ flex: 1 }}>
-          <Group layer={fading}>
-            <Group transform={shift}>
-              <Picture picture={pic} />
-            </Group>
-            {fading ? (
-              <Rect x={0} y={0} width={size.w} height={h} blendMode="dstIn">
-                <LinearGradient start={vec(0, 0)} end={vec(0, h)} colors={['transparent', 'black', 'black', 'transparent']} positions={stops} />
-              </Rect>
-            ) : null}
-          </Group>
-        </Canvas>
-      ) : null}
+      {scene && !away ? <SkiaPictureView ref={view as never} style={{ flex: 1 }} /> : null}
     </View>
   );
 }

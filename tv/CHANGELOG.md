@@ -1,5 +1,12 @@
 # Rakki for Google TV
 
+## 1.3.2, update (2026-12-12)
+
+- Fixed crashes on the lyrics screen (crash code N1). The TV's own crash record showed the
+  lyrics' pictures being freed by the animation thread while it still used them. Each picture now
+  goes straight to the screen from where it's drawn and never passes through the animation
+  thread. This also saves that thread a copy of every picture, every frame.
+
 ## 1.3.1, update (2026-12-12)
 
 - Smoother lyrics: lines that aren't changing are drawn once and reused, so each frame redraws
