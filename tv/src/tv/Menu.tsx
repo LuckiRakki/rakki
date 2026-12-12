@@ -1,30 +1,46 @@
 // The long-press menu (hold Select on a song, album, playlist or artist): a panel on the right
 // with what you can do to it. Back closes it, and focus goes back to what it was opened from.
+// From the player's More button it also has the sleep timer and crossfade.
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated';
+import { useMemo } from 'react';
+import { View } from 'react-native';
 
 import type { BaseItem } from '@/api/jellyfin';
-import { addToQueue, isLiked, playNext, setLiked, startRadio } from '@/library/actions';
+import { addToQueue, isLiked, playNext, setLiked, startRadio, tracksOf } from '@/library/actions';
 import { artistLine } from '@/lib/items';
 import { displayName } from '@/lib/mixes';
 import { Artwork } from '@/ui/Artwork';
+import { sleepSheet, useSleepTimer } from '@/player/sleep';
 import { Ionicons } from '@/ui/Icon';
-import { useOverlays } from '@/ui/overlays';
+import { useOverlays, type MenuContext } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { cachedMusicVideos, findVideoFor } from '@/video/musicVideos';
-import { Focus, takeFocusedNow } from '~/tv/Focus';
+import { crossfadeLabel, crossfadeSheet, useCrossfade } from '~/tv/crossfade';
+import { handFocusOver, PanelRow, SidePanel, useBackCloses, useGiveBack } from '~/tv/Panel';
 import { playItem } from '~/tv/play';
 import { playVideo } from '~/tv/video';
-import { TVFocusGuideView } from '~/tv/platform';
-import { TT, TV } from '~/tv/ui';
+import { TT } from '~/tv/ui';
 
-const INK = '#0B0B0D';
+type Action = {
+  key: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  detail?: string;
+  /** Opens another panel in place of this one (focus moves there, not back). */
+  opens?: boolean;
+  run(): void | Promise<void>;
+};
 
-type Action = { key: string; icon: React.ComponentProps<typeof Ionicons>['name']; label: string; run(): void | Promise<void> };
+/** Actions that open a page take focus there; the rest give it back to what opened the menu. */
+const OPENS_PAGE = new Set(['album', 'artist', 'play', 'shuffle', 'radio', 'video']);
 
-function actionsFor(item: BaseItem): Action[] {
+/** An album's songs, into Add to Playlist. */
+async function addAllTo(album: BaseItem) {
+  const songs = await tracksOf(album).catch(() => []);
+  if (songs.length) useOverlays.getState().menuToAddToPlaylist(songs, displayName(album));
+}
+
+function actionsFor(item: BaseItem, context: MenuContext | null): Action[] {
   const goAlbum = item.AlbumId ? { key: 'album', icon: 'disc-outline' as const, label: 'Go to Album', run: () => router.push(`/album/${item.AlbumId}`) } : null;
   const artistId = item.ArtistItems?.[0]?.Id ?? item.AlbumArtists?.[0]?.Id;
   const goArtist = artistId ? { key: 'artist', icon: 'person-outline' as const, label: 'Go to Artist', run: () => router.push(`/artist/${artistId}`) } : null;
@@ -36,20 +52,50 @@ function actionsFor(item: BaseItem): Action[] {
   // The song's music video, when the library has one.
   const found = item.Type === 'Audio' ? findVideoFor(item, cachedMusicVideos()) : undefined;
   const video: Action | null = found ? { key: 'video', icon: 'film-outline', label: 'Watch Music Video', run: () => playVideo(found) } : null;
+  const addTo: Action = {
+    key: 'add-to',
+    icon: 'add-circle-outline',
+    label: 'Add to Playlist',
+    opens: true,
+    run: () => useOverlays.getState().menuToAddToPlaylist([item], displayName(item)),
+  };
   const out: (Action | null)[] = [];
   switch (item.Type) {
     case 'Audio': {
       const liked = isLiked(item);
-      out.push(next, queue, {
+      const like: Action = {
         key: 'like',
         icon: liked ? 'heart' : 'heart-outline',
         label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
         run: () => setLiked(item, !liked),
-      }, radio, video, goAlbum, goArtist);
+      };
+      if (context?.fromPlayer) {
+        const sleep = useSleepTimer.getState();
+        const on = !!(sleep.endsAt || sleep.endOfSong);
+        const fade = useCrossfade.getState().seconds;
+        out.push(
+          addTo,
+          {
+            key: 'sleep',
+            icon: 'moon-outline',
+            label: 'Sleep Timer',
+            detail: sleep.endOfSong ? 'End of this song' : sleep.endsAt ? `${Math.max(1, Math.ceil((sleep.endsAt - Date.now()) / 60_000))} min left` : 'Off',
+            opens: true,
+            run: () => useOverlays.getState().menuToOptions(sleepSheet(on)),
+          },
+          { key: 'crossfade', icon: 'swap-horizontal', label: 'Crossfade', detail: crossfadeLabel(fade), opens: true, run: () => useOverlays.getState().menuToOptions(crossfadeSheet()) },
+          radio,
+          video,
+          goAlbum,
+          goArtist,
+        );
+      } else {
+        out.push(next, queue, addTo, like, radio, video, goAlbum, goArtist);
+      }
       break;
     }
     case 'MusicAlbum':
-      out.push(play, shuffle, next, queue, radio, goArtist);
+      out.push(play, shuffle, next, queue, { ...addTo, label: 'Add Album to Playlist', run: () => void addAllTo(item) }, radio, goArtist);
       break;
     case 'Playlist':
       out.push(play, shuffle, next, queue);
@@ -63,92 +109,61 @@ function actionsFor(item: BaseItem): Action[] {
   return out.filter((a): a is Action => !!a);
 }
 
-function closeMenu(restore: (() => void) | null) {
-  useOverlays.getState().closeMenu();
-  if (restore) setTimeout(restore, 30);
-}
-
 export function MenuHost() {
   const item = useOverlays((s) => s.menu);
+  const context = useOverlays((s) => s.menuContext);
   if (!item) return null;
-  return <Menu item={item} />;
+  return <Menu item={item} context={context} />;
 }
 
-function Menu({ item }: { item: BaseItem }) {
+function Menu({ item, context }: { item: BaseItem; context: MenuContext | null }) {
   const t = useTheme();
   // What had focus when the menu opened gets it back when it closes.
-  const [giveBack] = useState(takeFocusedNow);
-  const close = (back = true) => closeMenu(back ? giveBack : null);
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeMenu(giveBack);
-      return true;
-    });
-    return () => sub.remove();
-  }, [giveBack]);
-  const actions = actionsFor(item);
+  const giveBack = useGiveBack();
+  const close = useMemo(
+    () =>
+      (back = true) => {
+        useOverlays.getState().closeMenu();
+        if (back) setTimeout(giveBack, 30);
+      },
+    [giveBack],
+  );
+  const closeBack = useMemo(() => () => close(), [close]);
+  useBackCloses(closeBack);
+  const actions = actionsFor(item, context);
   const round = item.Type === 'MusicArtist';
   const sub = item.Type === 'Audio' ? artistLine(item) : item.Type === 'MusicAlbum' ? (item.AlbumArtist ?? '') : item.Type === 'Playlist' ? 'Playlist' : 'Artist';
 
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={[StyleSheet.absoluteFill, styles.scrim]} />
-      <Animated.View entering={SlideInRight.duration(220)} exiting={SlideOutRight.duration(180)} style={styles.panel}>
-        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={{ flex: 1 }}>
-          <View style={styles.head}>
-            <Artwork item={item} size={72} rounded={round ? 36 : t.radius.card} />
-            <View style={{ flex: 1 }}>
-              <TT variant="heading" numberOfLines={2}>
-                {displayName(item)}
-              </TT>
-              <TT variant="caption" numberOfLines={1} style={{ marginTop: 4 }}>
-                {sub}
-              </TT>
-            </View>
+    <SidePanel
+      head={
+        <>
+          <Artwork item={item} size={72} rounded={round ? 36 : t.radius.card} />
+          <View style={{ flex: 1 }}>
+            <TT variant="heading" numberOfLines={2}>
+              {displayName(item)}
+            </TT>
+            <TT variant="caption" numberOfLines={1} style={{ marginTop: 4 }}>
+              {sub}
+            </TT>
           </View>
-          <View style={{ gap: 6 }}>
-            {actions.map((a, i) => (
-              <Focus
-                key={a.key}
-                ring={false}
-                grow={1}
-                preferred={i === 0}
-                onPress={() => {
-                  // Pages opened from here take focus themselves.
-                  close(a.key !== 'album' && a.key !== 'artist' && a.key !== 'play' && a.key !== 'shuffle' && a.key !== 'radio');
-                  void a.run();
-                }}
-                accessibilityLabel={a.label}>
-                {(focused) => (
-                  <View style={[styles.row, focused && { backgroundColor: '#FFFFFF' }]}>
-                    <Ionicons name={a.icon} size={22} color={focused ? INK : t.colors.text} />
-                    <TT variant="bodyStrong" color={focused ? INK : t.colors.text}>
-                      {a.label}
-                    </TT>
-                  </View>
-                )}
-              </Focus>
-            ))}
-          </View>
-        </TVFocusGuideView>
-      </Animated.View>
-    </View>
+        </>
+      }>
+      {actions.map((a, i) => (
+        <PanelRow
+          key={a.key}
+          icon={a.icon}
+          label={a.label}
+          detail={a.detail}
+          preferred={i === 0}
+          onPress={() => {
+            // Another panel, or a page, takes focus itself; the rest give it back.
+            if (a.opens) handFocusOver(giveBack);
+            else close(!OPENS_PAGE.has(a.key));
+            void a.run();
+          }}
+        />
+      ))}
+    </SidePanel>
   );
 }
-
-const styles = StyleSheet.create({
-  scrim: { backgroundColor: 'rgba(0,0,0,0.55)' },
-  panel: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 380,
-    backgroundColor: '#141417',
-    paddingTop: TV.edgeY + 12,
-    paddingHorizontal: 28,
-    paddingRight: TV.edgeX,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 22 },
-  row: { height: 50, borderRadius: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
-});

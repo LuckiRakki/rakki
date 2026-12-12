@@ -1,5 +1,18 @@
 # Rakki for Google TV
 
+## 1.2.0, update (2026-12-12)
+
+- Player: new buttons under the controls for Like, Add to Playlist, Sleep Timer (the moon shows
+  the minutes left), Up Next and More (sleep timer, crossfade, radio, music video, album,
+  artist).
+- Add to Playlist: Liked Songs and every playlist, ticked when the song is already there. Select
+  adds it (or takes it out again) at once, so it can go into several in a row. Also in every
+  song's and album's menu.
+- Sleep timer: 5 to 60 minutes (the music fades out over the last 10 seconds) or the end of the
+  song.
+- Crossfade: Off, 3, 5, 8 or 12 seconds (Settings → Playback, or the player's More menu).
+- Up Next: Move Up, Move Down and Remove to the right of each song, and Clear.
+
 ## 1.1.0 (2026-12-11)
 
 - Fixed: moving onto the side bar could leave you stuck there (Right did nothing and the bar

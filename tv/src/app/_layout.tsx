@@ -14,6 +14,7 @@ import { useAuth } from '@/auth/store';
 import { startCompanionSync, syncLastfmKey } from '@/lib/companion';
 import { watchServer } from '@/lib/online';
 import { logErrorNow } from '@/perf/log';
+import { startPlaylistCache } from '@/library/playlistCache';
 import { sendKeptListens } from '@/player/offlineListens';
 import { startRemoteCommands } from '@/player/remote';
 import { restoreQueue } from '@/player/store';
@@ -31,6 +32,7 @@ import { ThemeProvider as RakkiThemeProvider } from '@/ui/ThemeProvider';
 import { PillButton } from '~/tv/Buttons';
 import { useMediaKeys } from '~/tv/keys';
 import { MenuHost } from '~/tv/Menu';
+import { AddToPlaylistHost, OptionsHost } from '~/tv/Panel';
 import { ToastHost } from '~/tv/Toast';
 import { TV } from '~/tv/ui';
 
@@ -136,6 +138,8 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
     if (client) void startStationSync(client);
     // Menus offer a song's music video from what's already loaded.
     prefetchMusicVideos();
+    // Which songs each playlist has (Add to Playlist's ticks), kept in step.
+    startPlaylistCache();
   }, [userId]);
 
   // Over-the-air updates (like the phone's): a new one downloads in the background and Rakki
@@ -186,6 +190,8 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
             </Stack.Protected>
           </Stack>
           <MenuHost />
+          <OptionsHost />
+          <AddToPlaylistHost />
           <ToastHost />
         </ThemeProvider>
       </QueryClientProvider>

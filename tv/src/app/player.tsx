@@ -19,6 +19,7 @@ import { useLyrics } from '@/lyrics/fetch';
 import { pickLyrics } from '@/lyrics/LyricsStage';
 import { useLyricsOffset } from '@/lyrics/offset';
 import { RegularLyricsView } from '@/lyrics/RegularLyricsView';
+import { sleepSheet, useSleepLabel, useSleepTimer } from '@/player/sleep';
 import { usePlayer } from '@/player/store';
 import { useSettings } from '@/settings/store';
 import { SpicyBackdrop } from '@/spicy/Backdrop';
@@ -27,8 +28,9 @@ import { Artwork } from '@/ui/Artwork';
 import { FadeColor } from '@/ui/FadeColor';
 import { Marquee } from '@/ui/Marquee';
 import { SoundGraph } from '@/ui/SoundGraph';
+import { openMenu, useOverlays } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
-import { IconButton, PillButton } from '~/tv/Buttons';
+import { IconButton } from '~/tv/Buttons';
 import { LyricsOptions } from '~/tv/LyricsOptions';
 import { FocusScope } from '~/tv/Focus';
 import { TVFocusGuideView, useTVEventHandler } from '~/tv/platform';
@@ -74,6 +76,9 @@ function NowPlaying({ track }: { track: BaseItem }) {
   const timed = useMemo(() => (offset ? { nowMs: () => clock.nowMs() - offset, durationMs: clock.durationMs } : clock), [clock, offset]);
   const p = usePlayer.getState;
   const liked = track.UserData?.IsFavorite ?? false;
+  const sleepLabel = useSleepLabel();
+  const sleepOn = useSleepTimer((s) => !!(s.endsAt || s.endOfSong));
+  const sleepMinutes = sleepLabel?.endsWith(' min') ? sleepLabel.slice(0, -4) : undefined;
 
   // Idle: no button for a while. Any button wakes it.
   const [pressedAt, setPressedAt] = useState(0);
@@ -204,8 +209,25 @@ function NowPlaying({ track }: { track: BaseItem }) {
             </View>
             {radio ? null : (
               <View style={styles.extras}>
-                <PillButton icon={liked ? 'heart' : 'heart-outline'} label={liked ? 'Liked' : 'Like'} memo="like" onPress={() => void setLiked(track, !liked)} />
-                <PillButton icon="list" label="Up Next" memo="queue" onPress={() => router.push('/queue')} />
+                <IconButton icon={liked ? 'heart' : 'heart-outline'} label={liked ? 'Liked' : 'Like'} active={liked} size={44} memo="like" onPress={() => void setLiked(track, !liked)} />
+                <IconButton
+                  icon="add-circle-outline"
+                  label="Add to Playlist"
+                  size={44}
+                  memo="add-to"
+                  onPress={() => useOverlays.getState().openAddToPlaylist([track], track.Name)}
+                />
+                <IconButton
+                  icon={sleepOn ? 'moon' : 'moon-outline'}
+                  label={sleepLabel ? `Sleep Timer, ${sleepLabel}` : 'Sleep Timer'}
+                  active={sleepOn}
+                  badge={sleepMinutes}
+                  size={44}
+                  memo="sleep"
+                  onPress={() => useOverlays.getState().openOptions(sleepSheet(sleepOn))}
+                />
+                <IconButton icon="list" label="Up Next" size={44} memo="queue" onPress={() => router.push('/queue')} />
+                <IconButton icon="ellipsis-horizontal" label="More" size={44} memo="more" onPress={() => openMenu(track, { fromPlayer: true })} />
               </View>
             )}
           </Animated.View>
@@ -228,7 +250,7 @@ const styles = StyleSheet.create({
   abs: { position: 'absolute' },
   art: { shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  extras: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 4 },
+  extras: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 2 },
   stage: { position: 'absolute', top: 0, bottom: 0 },
   options: { position: 'absolute', top: TV.edgeY, right: TV.edgeX },
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },

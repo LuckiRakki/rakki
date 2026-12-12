@@ -8,6 +8,8 @@
 // - Jellyfin's converted streams come as one plain file instead of HLS: ExoPlayer picks HLS by
 //   the address (.m3u8), and the /universal address doesn't say.
 // - Play and pause from outside the app (the media session, Assistant, HDMI-CEC) are followed.
+// - Crossfade (Settings, or the player's More menu): a second player starts the next song
+//   quietly and the two swap volumes over a few seconds. The media session moves with it.
 import {
   createAudioPlayer,
   preload,
@@ -25,6 +27,7 @@ import type {
   StateEvent,
   TrackChangeEvent,
 } from '../../../../modules/rakki-audio';
+import { useCrossfade } from '~/tv/crossfade';
 
 export type { Progress, RakkiTrack, RepeatMode, StateEvent, TrackChangeEvent, ErrorEvent };
 
@@ -79,14 +82,21 @@ export function systemHandlesMediaKeys(): boolean {
 }
 
 function tvEngine(): PlayerEngine {
+  /** The player playing the current song. */
   let player: AudioPlayer | null = null;
+  /** The other player, for crossfades (made on the first one). */
+  let spare: AudioPlayer | null = null;
+  /** A crossfade under way: the player fading out, and since when. */
+  let fading: { from: AudioPlayer; gain: number; start: number; ms: number } | null = null;
+  let fadeTimer: ReturnType<typeof setInterval> | null = null;
+  /** The player Android's media controls are showing (they move with a crossfade). */
+  let lockOwner: AudioPlayer | null = null;
   let tracks: RakkiTrack[] = [];
   let index = 0;
   let repeat: RepeatMode = 'off';
   let intendsToPlay = false;
   let volume = 1;
   let commandAt = 0;
-  let onLockScreen = false;
   let preloaded: string | null = null;
   let last: Progress = { position: 0, duration: 0, buffered: 0, playing: false };
   const listeners = new Set<EngineHandlers>();
@@ -123,13 +133,71 @@ function tvEngine(): PlayerEngine {
     const t = tracks[index];
     if (!player || !t) return;
     try {
-      if (!onLockScreen) {
+      if (lockOwner !== player) {
         player.setActiveForLockScreen(true, metadata(t), { showSeekForward: false, showSeekBackward: false, isLiveStream: !!t.live });
-        onLockScreen = true;
+        lockOwner = player;
       } else {
         player.updateLockScreenMetadata(metadata(t));
       }
     } catch {}
+  }
+
+  /** Equal power: the two songs together sound as loud as one. */
+  function stepFade() {
+    if (!fading || !player) return endFade();
+    const k = Math.min(1, (Date.now() - fading.start) / fading.ms);
+    try {
+      fading.from.volume = volume * fading.gain * Math.cos((k * Math.PI) / 2);
+      player.volume = volume * (tracks[index]?.gain ?? 1) * Math.sin((k * Math.PI) / 2);
+    } catch {}
+    if (k >= 1) endFade();
+  }
+
+  /** Finish a crossfade now (it ran its time, or you skipped, paused or seeked). */
+  function endFade() {
+    if (fadeTimer) clearInterval(fadeTimer);
+    fadeTimer = null;
+    if (!fading) return;
+    try {
+      fading.from.pause();
+    } catch {}
+    fading = null;
+    if (player) player.volume = volume * (tracks[index]?.gain ?? 1);
+  }
+
+  /** The last seconds of this song: start the next one on the other player and fade across. */
+  function startFade(next: number, seconds: number) {
+    const from = player!;
+    const ended = tracks[index];
+    if (!spare) spare = makePlayer();
+    const to = spare;
+    spare = from;
+    player = to;
+    systemPlayer = to;
+    index = next;
+    const t = tracks[next]!;
+    commandAt = Date.now();
+    to.replace({ uri: androidStreamUrl(t.url) });
+    to.volume = 0;
+    to.play();
+    last = { position: 0, duration: t.duration, buffered: 0, playing: false };
+    fading = { from, gain: ended?.gain ?? 1, start: Date.now(), ms: seconds * 1000 };
+    fadeTimer = setInterval(stepFade, 100);
+    showOnSystem();
+    preloadNext();
+    emit.track(ended?.key ?? null, ended?.duration ?? null, 'ended');
+    emit.state();
+  }
+
+  /** Time to start a crossfade? Not for radio, repeat one, or songs too short to overlap. */
+  function fadeDue(s: AudioStatus, duration: number): number | null {
+    const seconds = useCrossfade.getState().seconds;
+    if (!seconds || fading || !intendsToPlay || !s.playing || repeat === 'one') return null;
+    const n = nextIndex();
+    const cur = tracks[index];
+    const nt = n === null || n === index ? undefined : tracks[n];
+    if (!cur || !nt || cur.live || nt.live || duration < seconds * 3) return null;
+    return duration - s.currentTime <= seconds ? n : null;
   }
 
   function nextIndex(): number | null {
@@ -155,6 +223,8 @@ function tvEngine(): PlayerEngine {
     if (s.error) {
       listeners.forEach((l) => l.onError({ key: tracks[index]?.key ?? null, index, message: s.error! }));
     }
+    const fadeTo = fadeDue(s, duration);
+    if (fadeTo !== null) return startFade(fadeTo, useCrossfade.getState().seconds);
     if (s.didJustFinish) {
       const endedKey = tracks[index]?.key ?? null;
       const endedDuration = tracks[index]?.duration ?? null;
@@ -177,19 +247,29 @@ function tvEngine(): PlayerEngine {
       if (s.playing && !intendsToPlay) intendsToPlay = true;
       else if (!s.playing && intendsToPlay && s.playbackState !== 'buffering' && s.playbackState !== 'loading') intendsToPlay = false;
     }
+    if (!intendsToPlay && fading) endFade();
     emit.state();
+  }
+
+  /** A player whose updates count only while it plays the current song. */
+  function makePlayer(): AudioPlayer {
+    const p = createAudioPlayer(null, { updateInterval: 250 });
+    p.addListener('playbackStatusUpdate', (s) => {
+      if (p === player) onStatus(s);
+    });
+    return p;
   }
 
   function ensure(): AudioPlayer {
     if (player) return player;
     void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }).catch(() => {});
-    player = createAudioPlayer(null, { updateInterval: 250 });
-    player.addListener('playbackStatusUpdate', onStatus);
+    player = makePlayer();
     systemPlayer = player;
     return player;
   }
 
   function load(i: number, position: number) {
+    endFade();
     const p = ensure();
     index = i;
     const t = tracks[i];
@@ -202,7 +282,7 @@ function tvEngine(): PlayerEngine {
     if (intendsToPlay) {
       p.play();
       showOnSystem();
-    } else if (onLockScreen) {
+    } else if (lockOwner) {
       showOnSystem();
     }
     preloadNext();
@@ -251,6 +331,7 @@ function tvEngine(): PlayerEngine {
       emit.state();
     },
     async pause() {
+      endFade();
       intendsToPlay = false;
       commandAt = Date.now();
       player?.pause();
@@ -265,6 +346,7 @@ function tvEngine(): PlayerEngine {
     },
     async skipToPrevious() {
       if (last.position > 3 || (index === 0 && repeat === 'off')) {
+        endFade();
         await player?.seekTo(0);
         last = { ...last, position: 0 };
       } else {
@@ -275,6 +357,7 @@ function tvEngine(): PlayerEngine {
       if (i >= 0 && i < tracks.length) jump(i);
     },
     async seekTo(s) {
+      endFade();
       commandAt = Date.now();
       await player?.seekTo(s);
       last = { ...last, position: s };
@@ -286,17 +369,18 @@ function tvEngine(): PlayerEngine {
     },
     async setVolume(v) {
       volume = v;
-      if (player) player.volume = v * (tracks[index]?.gain ?? 1);
+      if (player && !fading) player.volume = v * (tracks[index]?.gain ?? 1);
     },
     async stop() {
+      endFade();
       intendsToPlay = false;
       commandAt = Date.now();
       player?.pause();
-      if (onLockScreen) {
+      if (lockOwner) {
         try {
-          player?.clearLockScreenControls();
+          lockOwner.clearLockScreenControls();
         } catch {}
-        onLockScreen = false;
+        lockOwner = null;
       }
       tracks = [];
       index = 0;

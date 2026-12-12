@@ -11,6 +11,7 @@ import { appVersion, buildStamp, checkForUpdate } from '@/lib/updates';
 import { BITRATE_OPTIONS, useSettings } from '@/settings/store';
 import { Ionicons } from '@/ui/Icon';
 import { useTheme } from '@/ui/theme';
+import { CROSSFADE_OPTIONS, crossfadeLabel, setCrossfade, useCrossfade } from '~/tv/crossfade';
 import { Focus } from '~/tv/Focus';
 import { TT, TV } from '~/tv/ui';
 
@@ -93,6 +94,7 @@ export function Settings() {
   const session = useAuth((s) => s.session);
   const accounts = useAuth((s) => s.accounts);
   const s = useSettings();
+  const fade = useCrossfade((c) => c.seconds);
   const look = useAppearance();
   const others = accounts.filter((a) => !session || accountKey(a) !== accountKey(session));
   const quality = BITRATE_OPTIONS.find((o) => o.value === s.wifiBitrate) ?? BITRATE_OPTIONS[0];
@@ -156,6 +158,13 @@ export function Settings() {
             value={onOff(s.normalize)}
             memo="normalize"
             onPress={() => s.set('normalize', !s.normalize)}
+          />
+          <Row
+            label="Crossfade"
+            detail="The next song fades in as this one fades out"
+            value={crossfadeLabel(fade)}
+            memo="crossfade"
+            onPress={() => setCrossfade(next(CROSSFADE_OPTIONS, fade as (typeof CROSSFADE_OPTIONS)[number]))}
           />
           <Row
             label="Autoplay"
