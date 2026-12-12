@@ -7,8 +7,7 @@
   abruptly, and Down from the tabs goes into the page.
 - The side bar is now the mini player: the song's cover and progress down the left. Move onto
   it and it opens into Now Playing (cover, song, Previous / Play / Next, the progress bar, Like
-  and Open Player) on a glass panel, the moving background frosted behind it; Right goes back to
-  the page.
+  and Open Player); Right goes back to the page.
 - Home: a banner at the top that takes turns recommending something (Daily Mixes, new in your
   library, something to rediscover, your top artist, what you're playing on repeat; Left and
   Right flip through it, Select plays it), then wide tiles for Liked Songs and what you played

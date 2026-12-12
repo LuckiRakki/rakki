@@ -24,11 +24,6 @@ const sinceMove = makeMutable(0);
 /** As on the Now Playing screen: the motion is slow, so 12 moves a second look the same as 60. */
 const MOVES_PER_SECOND = 12;
 
-/** The shared flow clock, for something that draws the same flow (the TV's frosted glass). */
-export function backdropFlowClock() {
-  return flowClock;
-}
-
 /**
  * Moves Kawarp's flow. Mount once (the root layout). It moves only while a song plays and Rakki is
  * on screen, at Look → Now Playing → Movement's speed (still with reduced motion), like the desktop's,
