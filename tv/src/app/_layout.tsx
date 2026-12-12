@@ -36,7 +36,11 @@ import { AddToPlaylistHost, OptionsHost } from '~/tv/Panel';
 import { ToastHost } from '~/tv/Toast';
 import { TV } from '~/tv/ui';
 import { FrameMeter } from '~/tv/FrameMeter';
+import { startCrashWatch } from '~/tv/crash';
+import { CrashReportHost } from '~/tv/CrashReport';
 
+// Crash reports: a crash from here on is written down, and last run's is shown (tv/crash.ts).
+startCrashWatch();
 SplashScreen.preventAutoHideAsync();
 
 /**
@@ -193,6 +197,7 @@ function AppShell({ signedIn }: { signedIn: boolean }) {
           <MenuHost />
           <OptionsHost />
           <AddToPlaylistHost />
+          <CrashReportHost />
           <ToastHost />
           <FrameMeter />
         </ThemeProvider>

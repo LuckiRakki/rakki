@@ -7,7 +7,8 @@
   abruptly, and Down from the tabs goes into the page.
 - The side bar is now the mini player: the song's cover and progress down the left. Move onto
   it and it opens into Now Playing (cover, song, Previous / Play / Next, the progress bar, Like
-  and Open Player); Right goes back to the page.
+  and Open Player) on a glass panel, the moving background frosted behind it; Right goes back to
+  the page.
 - Home: a banner at the top that takes turns recommending something (Daily Mixes, new in your
   library, something to rediscover, your top artist, what you're playing on repeat; Left and
   Right flip through it, Select plays it), then wide tiles for Liked Songs and what you played
@@ -24,6 +25,11 @@
 - The player opens once its moving background is ready, so it no longer flashes in a moment
   later, and the background fades in the first time instead of popping.
 - Menus and pick-one panels slide in and settle instead of popping in.
+- Crash reports: when Rakki closes by itself, the next open says what happened, with a crash
+  code, where it was, what was playing and the version; it goes to the server's log too.
+  J1 = a JavaScript error closed it (the error is shown). N1 = it stopped while on screen with
+  no JavaScript error (Android, the player or the graphics crashed, or the TV ran out of memory
+  or lost power).
 - Settings → About → Frame Rate shows how many frames a second the TV draws (UI) and keeps up
   with (JS), in the bottom right corner.
 

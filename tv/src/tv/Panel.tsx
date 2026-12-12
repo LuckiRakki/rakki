@@ -109,7 +109,7 @@ export function PanelRow({
   );
 }
 
-function PanelTitle({ title, sub }: { title: string; sub?: string }) {
+export function PanelTitle({ title, sub }: { title: string; sub?: string }) {
   return (
     <View style={{ flex: 1 }}>
       <TT variant="heading" numberOfLines={2}>

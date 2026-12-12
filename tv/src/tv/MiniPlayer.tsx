@@ -16,6 +16,7 @@ import { openPlayer } from '@/ui/nav';
 import { useTheme } from '@/ui/theme';
 import { IconButton, PillButton } from '~/tv/Buttons';
 import { Focus, Ring, focusedNowRef } from '~/tv/Focus';
+import { Frost, usePrepareFrost } from '~/tv/Frost';
 import { TVFocusGuideView, useTVEventHandler, type HWEvent } from '~/tv/platform';
 import { SeekBar } from '~/tv/SeekBar';
 import { MOTION, TT, TV } from '~/tv/ui';
@@ -46,9 +47,18 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
   const inside = useRef(false);
   const play = useRef<Focusable>(null);
   const k = useSharedValue(0);
+  const leaveMs = t.reduceMotion ? 0 : MOTION.leave + 40;
   useEffect(() => {
-    k.set(withTiming(open ? 1 : 0, { duration: t.reduceMotion ? 0 : open ? MOTION.enter : MOTION.leave + 40, easing: Easing.out(Easing.cubic) }));
-  }, [open, k, t.reduceMotion]);
+    k.set(withTiming(open ? 1 : 0, { duration: t.reduceMotion ? 0 : open ? MOTION.enter : leaveMs, easing: Easing.out(Easing.cubic) }));
+  }, [open, k, t.reduceMotion, leaveMs]);
+  // The glass is drawn only while the panel is open or closing (closed, it's just the cover).
+  usePrepareFrost();
+  const [glassOn, setGlassOn] = useState(false);
+  useEffect(() => {
+    if (open) return;
+    const id = setTimeout(() => setGlassOn(false), leaveMs + 60);
+    return () => clearTimeout(id);
+  }, [open, leaveMs]);
 
   // Opened: Play / Pause takes focus (once it's there).
   useEffect(() => {
@@ -77,6 +87,7 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
       onFocusEnter={() => {
         inside.current = true;
         setOpen(true);
+        setGlassOn(true);
       }}
       onFocusLeave={() => {
         inside.current = false;
@@ -84,8 +95,10 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
         setLanded(false);
       }}>
       <Animated.View style={[styles.panel, panel]}>
-        {/* Open: a solid panel over the page (see-through, the page behind it read as clutter). */}
-        <Animated.View style={[StyleSheet.absoluteFill, styles.glass, back]} pointerEvents="none" />
+        {/* Open: glass over the page (the moving background, frosted; see tv/Frost.tsx). */}
+        <Animated.View style={[StyleSheet.absoluteFill, styles.glass, { borderColor: t.glass.kind === 'clear' ? 'rgba(255,255,255,0.14)' : t.glass.line }, back]} pointerEvents="none">
+          {glassOn ? <Frost top={TV.nav} /> : null}
+        </Animated.View>
         {open ? (
           <Animated.View style={[styles.body, body]}>
             <TT variant="label">{radio ? 'On the Radio' : 'Now Playing'}</TT>
@@ -157,7 +170,7 @@ function ProgressLine({ width, playing }: { width: number; playing: boolean }) {
 const styles = StyleSheet.create({
   guide: { position: 'absolute', left: 0, top: TV.nav, bottom: 0, zIndex: 9 },
   panel: { flex: 1, overflow: 'hidden', borderTopRightRadius: 18, borderBottomRightRadius: 18 },
-  glass: { backgroundColor: '#0D0D10', borderRightWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  glass: { overflow: 'hidden', borderTopRightRadius: 18, borderBottomRightRadius: 18, borderRightWidth: StyleSheet.hairlineWidth },
   body: { position: 'absolute', left: 24, top: 8, width: INNER },
   closedSpot: { position: 'absolute', left: (TV.pageLeft - COVER_SMALL) / 2, top: 12 },
   closed: { alignItems: 'center' },
