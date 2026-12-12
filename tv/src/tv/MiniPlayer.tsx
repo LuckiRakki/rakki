@@ -146,10 +146,12 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
 function ProgressLine({ width, playing }: { width: number; playing: boolean }) {
   const t = useTheme();
   const fill = useProgressFill();
-  const filled = useAnimatedStyle(() => ({ width: Math.max(0, Math.min(1, fill.get())) * width }));
+  // Slid, not resized: an animated width lays out the whole screen again on every frame (on
+  // Lucki's TV that alone kept the UI thread at ~45 ms a frame while a song played).
+  const filled = useAnimatedStyle(() => ({ transform: [{ translateX: (Math.max(0, Math.min(1, fill.get())) - 1) * width }] }));
   return (
     <View style={{ width, height: 3, borderRadius: 2, marginTop: 10, backgroundColor: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
-      <Animated.View style={[{ height: 3, borderRadius: 2, backgroundColor: playing ? t.colors.accentText : t.colors.textMuted }, filled]} />
+      <Animated.View style={[{ width, height: 3, borderRadius: 2, backgroundColor: playing ? t.colors.accentText : t.colors.textMuted }, filled]} />
     </View>
   );
 }

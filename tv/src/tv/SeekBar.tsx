@@ -21,7 +21,8 @@ export function SeekBar({ width }: { width: number }) {
   const on = useRef(false);
   const { position, duration } = useProgressSeconds();
   const fill = useProgressFill();
-  const filled = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, fill.get())) * 100}%` }));
+  // Slid, not resized: an animated width lays out the whole screen again on every frame.
+  const filled = useAnimatedStyle(() => ({ transform: [{ translateX: (Math.max(0, Math.min(1, fill.get())) - 1) * width }] }));
 
   useTVEventHandler((e: HWEvent) => {
     if (!on.current || e.eventKeyAction !== DOWN) return;
@@ -47,7 +48,7 @@ export function SeekBar({ width }: { width: number }) {
         }}>
         <View style={{ width, paddingVertical: 8 }}>
           <View style={{ height: focused ? 8 : 4, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden', justifyContent: 'center' }}>
-            <Animated.View style={[{ height: '100%', borderRadius: 4, backgroundColor: focused ? '#FFFFFF' : t.colors.text }, filled]} />
+            <Animated.View style={[{ width, height: '100%', borderRadius: 4, backgroundColor: focused ? '#FFFFFF' : t.colors.text }, filled]} />
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
             <TT variant="caption" color={focused ? t.colors.text : t.colors.textMuted} style={{ fontVariant: ['tabular-nums'] }}>

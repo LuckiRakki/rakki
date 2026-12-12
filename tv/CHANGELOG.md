@@ -1,5 +1,11 @@
 # Rakki for Google TV
 
+## 1.3.8, update (2026-12-12)
+
+- Much smoother outside the player while a song plays: the progress lines (the mini player's and
+  the player's) grew by resizing, which made the TV lay out the whole screen again on every
+  frame (about 45 ms a frame). They slide now, which costs almost nothing.
+
 ## 1.3.7, update (2026-12-12)
 
 - Fixed memory growing with every song: each song loaded ahead of time (so the next one starts
