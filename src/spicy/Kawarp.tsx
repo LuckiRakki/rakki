@@ -26,9 +26,10 @@ const SIZE = 128;
 const SIGMA = 13;
 /**
  * Drawn at half the screen's resolution and stretched, like the desktop's (it's a blur). A TV
- * (Rakki for Google TV) draws a quarter: its screen has more pixels and a slower chip.
+ * (Rakki for Google TV) draws a quarter: its screen has more pixels and a slower chip. The web
+ * preview draws it whole: Skia's web canvas ignores the stretch.
  */
-const SCALE = Platform.isTV ? 0.25 : 0.5;
+const SCALE = Platform.OS === 'web' ? 1 : Platform.isTV ? 0.25 : 0.5;
 /** Movement 1× flows like the desktop's Lively setting. */
 const SPEED = 0.5;
 

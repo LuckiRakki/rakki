@@ -84,7 +84,7 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
         setLanded(false);
       }}>
       <Animated.View style={[styles.panel, panel]}>
-        {/* Open: a smoked panel over the page. */}
+        {/* Open: a solid panel over the page (see-through, the page behind it read as clutter). */}
         <Animated.View style={[StyleSheet.absoluteFill, styles.glass, back]} pointerEvents="none" />
         {open ? (
           <Animated.View style={[styles.body, body]}>
@@ -157,7 +157,7 @@ function ProgressLine({ width, playing }: { width: number; playing: boolean }) {
 const styles = StyleSheet.create({
   guide: { position: 'absolute', left: 0, top: TV.nav, bottom: 0, zIndex: 9 },
   panel: { flex: 1, overflow: 'hidden', borderTopRightRadius: 18, borderBottomRightRadius: 18 },
-  glass: { backgroundColor: 'rgba(12,12,15,0.94)', borderRightWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  glass: { backgroundColor: '#0D0D10', borderRightWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   body: { position: 'absolute', left: 24, top: 8, width: INNER },
   closedSpot: { position: 'absolute', left: (TV.pageLeft - COVER_SMALL) / 2, top: 12 },
   closed: { alignItems: 'center' },

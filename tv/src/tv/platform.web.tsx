@@ -25,13 +25,21 @@ export const TVFocusGuideView = forwardRef<View, GuideProps>(function TVFocusGui
     trapFocusRight: _r,
     destinations: _dest,
     enabled: _e,
-    onFocusEnter: _fe,
-    onFocusLeave: _fl,
+    onFocusEnter,
+    onFocusLeave,
     ...rest
   },
   ref,
 ) {
-  return <View ref={ref} {...rest} />;
+  // Focus moving into and out of the area (keyboard Tab or a click), like the TV's guide.
+  const focusProps = {
+    onFocus: () => onFocusEnter?.(),
+    onBlur: (e: { currentTarget: unknown; relatedTarget?: unknown }) => {
+      const area = e.currentTarget as { contains?: (n: unknown) => boolean };
+      if (!area.contains?.(e.relatedTarget ?? null)) onFocusLeave?.();
+    },
+  };
+  return <View ref={ref} {...rest} {...(focusProps as object)} />;
 });
 
 const KEYS: Record<string, string> = {
