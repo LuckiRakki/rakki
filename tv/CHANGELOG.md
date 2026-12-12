@@ -1,5 +1,11 @@
 # Rakki for Google TV
 
+## 1.3.3, update (2026-12-12)
+
+- Uses less memory: only Home and the last two pages you visited stay ready for quick switching
+  (all five were kept, with every cover and row in them). On a TV with little memory to spare,
+  Android was moving Rakki out to its swap space, which made even a still screen stutter.
+
 ## 1.3.2, update (2026-12-12)
 
 - Fixed crashes on the lyrics screen (crash code N1). The TV's own crash record showed the

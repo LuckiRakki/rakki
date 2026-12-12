@@ -4,8 +4,8 @@
 //
 // Each page is its own focus area under the tabs, so Down from the tabs always lands in the page
 // (on what you had focused there) and Up from a page's top row reaches the tabs. Pages stay
-// mounted once shown (the rest are made in the background shortly after launch): switching is a
-// short slide and fade between two pages that already exist, from the side the tab is on. A
+// mounted once shown, but only Home and the last two others (each kept page holds its covers and
+// views, and a TV has little memory to spare; 1.3.2 kept all five): switching is a short slide and fade between two pages that already exist, from the side the tab is on. A
 // hidden page can't take focus.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -33,8 +33,8 @@ const PAGES: { key: Section; render: () => ReactNode }[] = [
   { key: 'settings', render: () => <Settings /> },
 ];
 
-/** After launch, the other pages are made in the background so the first visit is quick too. */
-const WARM_MS = 2500;
+/** Pages besides Home kept ready for quick switching (the ones visited last). */
+const KEEP_OTHERS = 2;
 /** How far a page slides in from. */
 const SLIDE = 28;
 const UP = 1;
@@ -43,18 +43,15 @@ type Focusable = View & { requestTVFocus?: () => void };
 
 export default function Browse() {
   const section = useShell((s) => s.section);
-  const [made, setMade] = useState<Set<Section>>(() => new Set(['home', section]));
+  const [recent, setRecent] = useState<Section[]>(() => [section]);
   const pages = useRef(new Map<Section, Focusable | null>());
-  if (!made.has(section)) setMade(new Set([...made, section]));
+  if (recent[recent.length - 1] !== section) setRecent([...recent.filter((x) => x !== section && x !== 'home'), section].slice(-(KEEP_OTHERS + 1)));
+  const made = new Set<Section>(['home', ...recent.filter((x) => x !== 'home').slice(-KEEP_OTHERS), section]);
 
   // Which way the new page comes from: the side its tab is on.
   const [move, setMove] = useState({ section, from: 0 });
   if (move.section !== section) setMove({ section, from: Math.sign(SECTIONS.indexOf(section) - SECTIONS.indexOf(move.section)) });
 
-  useEffect(() => {
-    const id = setTimeout(() => setMade(new Set(PAGES.map((p) => p.key))), WARM_MS);
-    return () => clearTimeout(id);
-  }, []);
 
   useFocusEffect(
     useCallback(() => {
