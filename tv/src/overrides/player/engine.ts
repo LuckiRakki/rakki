@@ -12,6 +12,7 @@
 //   quietly and the two swap volumes over a few seconds. The media session moves with it.
 import {
   createAudioPlayer,
+  clearAllPreloadedSources,
   preload,
   setAudioModeAsync,
   type AudioMetadata,
@@ -214,8 +215,12 @@ function tvEngine(): PlayerEngine {
     const url = androidStreamUrl(t.url);
     if (url === preloaded) return;
     preloaded = url;
-    // (The web preview's preload returns nothing, so it's wrapped.)
+    // expo-audio keeps every preloaded song whole in memory until it's cleared (Java heap, 5 to
+    // 10 MB a song: 1.3.x grew that much at each song change). Only the next one is kept; the
+    // song playing now has its own copy in its player. (The web preview's calls return nothing,
+    // so they're wrapped.)
     void Promise.resolve()
+      .then(() => clearAllPreloadedSources())
       .then(() => preload({ uri: url }))
       .catch(() => {});
   }

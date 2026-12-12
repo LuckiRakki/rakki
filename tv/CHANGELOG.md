@@ -1,5 +1,10 @@
 # Rakki for Google TV
 
+## 1.3.7, update (2026-12-12)
+
+- Fixed memory growing with every song: each song loaded ahead of time (so the next one starts
+  at once) stayed in memory for good, 5 to 10 MB a song. Now only the next song is kept.
+
 ## 1.3.6, update (2026-12-12)
 
 - Uses less memory day to day: Home and the last page you visited stay ready (it was the last
