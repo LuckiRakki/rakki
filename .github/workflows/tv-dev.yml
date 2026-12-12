@@ -1,0 +1,85 @@
+name: Google TV dev app (.apk)
+
+# "Rakki TV Dev": a debug build of the TV app with its own package (com.luckirakki.rakki.tv.dev),
+# installed next to Rakki. It loads its code live from Metro on the PC over adb, so changes show
+# on the TV in a second or two, and it can be profiled. How to use it: tv/DEV.md.
+# Built by hand (Actions → this workflow → Run workflow) or when this file changes; the .apk goes
+# on the "tv-dev-latest" pre-release.
+on:
+  push:
+    paths:
+      - '.github/workflows/tv-dev.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: tv-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+
+      - run: npm ci
+
+      - run: npx expo prebuild --platform android --clean --no-install
+        env:
+          EXPO_TV: '1'
+          RAKKI_DEV: '1'
+          RAKKI_VERSION_CODE: ${{ github.run_number }}
+
+      - run: sed -i 's/-Xmx2048m/-Xmx6g/' android/gradle.properties
+
+      # Lucki's TV runs 32-bit ARM apps; one architecture keeps the debug build quick.
+      - name: Build
+        timeout-minutes: 45
+        working-directory: tv/android
+        env:
+          EXPO_TV: '1'
+          RAKKI_DEV: '1'
+          RAKKI_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          cat > "$RUNNER_TEMP/no-lint.gradle" <<'GRADLE'
+          allprojects {
+            tasks.configureEach { t ->
+              if (t.name.startsWith('lint')) t.enabled = false
+            }
+          }
+          GRADLE
+          ./gradlew assembleDebug -PreactNativeArchitectures=armeabi-v7a -I "$RUNNER_TEMP/no-lint.gradle" --no-daemon
+
+      - name: Publish to the tv-dev-latest pre-release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE=rakki-tv-dev.apk
+          cp tv/android/app/build/outputs/apk/debug/app-debug.apk "$FILE"
+          NOTES="Rakki TV Dev (build ${{ github.run_number }}, ${GITHUB_SHA::7}): loads its code live from Metro on your PC. See tv/DEV.md."
+          git tag -f tv-dev-latest "$GITHUB_SHA"
+          git push -f origin tv-dev-latest
+          if gh release view tv-dev-latest >/dev/null 2>&1; then
+            gh release edit tv-dev-latest --prerelease --latest=false --title "Rakki TV Dev" --notes "$NOTES"
+            for old in $(gh release view tv-dev-latest --json assets -q '.assets[].name'); do gh release delete-asset tv-dev-latest "$old" --yes; done
+          else
+            gh release create tv-dev-latest --prerelease --latest=false --title "Rakki TV Dev" --notes "$NOTES"
+          fi
+          gh release upload tv-dev-latest "$FILE" --clobber
