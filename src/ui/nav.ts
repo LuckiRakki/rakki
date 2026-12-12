@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 
 import type { BaseItem } from '@/api/jellyfin';
 import { useLibraryView, type LibraryTab } from '@/library/view';
+import { openPlayerWhenReady } from '@/player/openPlayer';
 
 /** Screens presented over the tabs. Pages can't open underneath them, so close them first. */
 const MODALS = [
@@ -56,7 +57,7 @@ export function openPlayer() {
     overModal = false;
     router.dismissAll();
   }
-  router.push('/player');
+  openPlayerWhenReady();
 }
 
 /**
