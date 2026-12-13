@@ -49,11 +49,11 @@ export function TopBar() {
       <View style={styles.row}>
         <View style={styles.group}>
           {LEFT.map((it) => (
-            <Tab key={it.key} section={it.key} icon={it.icon} label={it.label} name={it.name} onFocus={() => go(it.key)} onPress={() => go(it.key, true)} />
+            <Tab key={it.key} section={it.key} icon={it.icon} label={it.label} name={it.name} onFocus={() => undefined} onPress={() => go(it.key, true)} />
           ))}
         </View>
         <View style={styles.group}>
-          <Tab section="settings" icon="settings-outline" name="Settings" onFocus={() => go('settings')} onPress={() => go('settings', true)} />
+          <Tab section="settings" icon="settings-outline" name="Settings" onFocus={() => undefined} onPress={() => go('settings', true)} />
         </View>
       </View>
     </TVFocusGuideView>
