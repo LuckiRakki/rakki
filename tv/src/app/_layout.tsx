@@ -4,7 +4,7 @@ import { DarkTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-r
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Component, useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { LogBox, ScrollView, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/api/queries';
@@ -42,6 +42,8 @@ import { CrashReportHost } from '~/tv/CrashReport';
 
 // Crash reports: a crash from here on is written down, and last run's is shown (tv/crash.ts).
 startCrashWatch();
+// Rakki TV Dev: no warning banner over the TV (the warnings are in Metro's log on the PC).
+if (__DEV__) LogBox.ignoreAllLogs();
 SplashScreen.preventAutoHideAsync();
 
 /**
