@@ -88,7 +88,7 @@ export function PanelRow({
 }) {
   const t = useTheme();
   return (
-    <Focus ring={false} grow={1} preferred={preferred} onPress={onPress} accessibilityLabel={label}>
+    <Focus ring={false} grow={1} preferred={preferred} claim={preferred} onPress={onPress} accessibilityLabel={label}>
       {(focused) => (
         <View style={[styles.row, focused && { backgroundColor: '#FFFFFF' }]}>
           {icon ? <Ionicons name={icon} size={22} color={focused ? INK : t.colors.text} /> : null}

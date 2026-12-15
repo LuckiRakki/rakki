@@ -106,6 +106,8 @@ export interface FocusProps {
   memo?: string;
   /** Focused when it appears (unless the rail has focus or its page is hidden). */
   preferred?: boolean;
+  /** Take focus when it appears, whatever has it now (panels over the page). */
+  claim?: boolean;
   disabled?: boolean;
   /** False: can't be focused right now (stays on screen). */
   focusable?: boolean;
@@ -116,7 +118,7 @@ export interface FocusProps {
 }
 
 export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
-  { children, onPress, onLongPress, onFocus, onBlur, radius = 8, grow = TV.grow, ring = true, memo, preferred, disabled, focusable, style, snap, accessibilityLabel },
+  { children, onPress, onLongPress, onFocus, onBlur, radius = 8, grow = TV.grow, ring = true, memo, preferred, claim, disabled, focusable, style, snap, accessibilityLabel },
   outer,
 ) {
   const t = useTheme();
@@ -126,6 +128,13 @@ export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
   const scope = useContext(ScopeContext);
   const shown = usePageShown();
   useEffect(() => (memo && scope ? scope.register(memo, ref) : undefined), [memo, scope]);
+  // hasTVPreferredFocus alone loses to whatever is focused under a panel that slides in, so ask
+  // again once it has arrived.
+  useEffect(() => {
+    if (!claim) return;
+    const ids = [60, 360].map((ms) => setTimeout(() => ref.current?.requestTVFocus?.(), ms));
+    return () => ids.forEach(clearTimeout);
+  }, [claim]);
   const scale = useSharedValue(1);
   const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const duration = t.reduceMotion ? 0 : 160;
@@ -138,7 +147,7 @@ export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
       disabled={disabled}
       focusable={focusable}
       // A page switched in under the tabs doesn't pull focus off them.
-      hasTVPreferredFocus={preferred && shown && !useShell.getState().navFocused}
+      hasTVPreferredFocus={claim || (preferred && shown && !useShell.getState().navFocused)}
       accessibilityLabel={accessibilityLabel}
       scrollSnapAlign={snap}
       onFocus={() => {
@@ -162,12 +171,21 @@ export const Focus = forwardRef<Focusable, FocusProps>(function Focus(
   );
 });
 
-/** The white focus ring, just outside whatever it's drawn in. */
+/**
+ * The focus mark: a soft white edge hugging the item's own corners and a shadow under it, so the
+ * focused item looks lifted toward you (it replaced a hard white square, Lucki 2026-12-13).
+ */
 export function Ring({ radius }: { radius: number }) {
-  const out = TV.ring + TV.ringGap;
-  return <View pointerEvents="none" style={[styles.ring, { top: -out, left: -out, right: -out, bottom: -out, borderRadius: radius + out }]} />;
+  return <View pointerEvents="none" style={[styles.ring, { borderRadius: radius }]} />;
 }
 
 const styles = StyleSheet.create({
-  ring: { position: 'absolute', borderWidth: TV.ring, borderColor: '#FFFFFF' },
+  ring: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.7)',
+  },
 });
