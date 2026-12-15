@@ -152,7 +152,12 @@ async function downloadTrack(c: JellyfinClient, id: string) {
  * lyrics). Lyrics from the Spicy Lyrics API are never stored on the phone (its terms).
  */
 export async function saveLyrics(c: JellyfinClient, id: string): Promise<boolean> {
-  const [ttml, lrc] = await Promise.all([fetchTtml(c, id), fetchLrc(c, id)]);
+  let ttml, lrc;
+  try {
+    [ttml, lrc] = await Promise.all([fetchTtml(c, id), fetchLrc(c, id)]);
+  } catch {
+    return false; // the server didn't answer
+  }
   const ownTtml = ttml && !ttml.source ? ttml : null;
   if (!ownTtml && !lrc) return false;
   try {
