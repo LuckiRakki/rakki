@@ -9,6 +9,7 @@ import { useSettings } from '@/settings/store';
 import { useActiveTheme } from '~/themes/themes';
 import { useAuth } from '~/auth/session';
 import { useLayout } from '~/layout/layout';
+import { LyricsOutro } from '~/lyrics/LyricsOutro';
 import { LyricsSettings } from '~/lyrics/LyricsSettings';
 import { LyricsView, pickLyrics } from '~/lyrics/LyricsView';
 import { usePlayer } from '~/player/store';
@@ -75,10 +76,14 @@ export function LyricsMain() {
             detail="This song has no lyrics on your server. Paste them and tap along as it plays to make synced ones."
             action={{ label: 'Sync Lyrics', run: () => openLyricsMaker(item) }}
           />
-        ) : mode === 'spicy' ? (
-          <SpicyView key={item.Id} lyrics={lyrics} itemId={item.Id} active={!covered} onNextUp={() => l.setPanel('queue')} />
         ) : (
-          <LyricsView variant="big" />
+          <LyricsOutro lyrics={lyrics} itemId={item.Id}>
+            {mode === 'spicy' ? (
+              <SpicyView key={item.Id} lyrics={lyrics} itemId={item.Id} active={!covered} onNextUp={() => l.setPanel('queue')} />
+            ) : (
+              <LyricsView variant="big" />
+            )}
+          </LyricsOutro>
         )}
       </div>
     </div>
