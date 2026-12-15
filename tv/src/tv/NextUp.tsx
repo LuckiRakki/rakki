@@ -1,11 +1,16 @@
-// The Next Up card in the player, like the desktop's: once the lyrics are done (or in a song's
-// last seconds) the song after this one shows with its cover. With Spicy lyrics on screen it
-// sits right under them (after the credits) and scrolls with them; when they're gone, or it
-// would be off screen, it's in the corner instead. Only a card to look at: Up Next in the
-// controls opens the queue.
+// Next Up in the player: the song after this one.
+//
+// - With Spicy lyrics on screen it's part of them, as on the desktop: no box, just the cover,
+//   "Next Up", the title and the artist, lined up with the last line, right under the credits,
+//   scrolling with them. It floats up once the lyrics are done (or in the song's last seconds)
+//   and stays until the lyrics go.
+// - Without them (no lyrics, Regular lyrics, or once a long ending has faded them) it's a slim
+//   heads-up in the top right corner for a few seconds near the end of the song, then it goes.
+//
+// Only something to look at: Up Next in the controls opens the queue.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInRight, FadeInUp, FadeOut, FadeOutRight, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import type { BaseItem } from '@/api/jellyfin';
 import { artistLine } from '@/lib/items';
@@ -15,11 +20,20 @@ import { Artwork } from '@/ui/Artwork';
 import { useTheme } from '@/ui/theme';
 import { TT } from '~/tv/ui';
 
-/** It shows for this long before the end even when the lyrics run to the end (or there are none). */
+export interface NextSong {
+  key: string;
+  item: BaseItem;
+}
+
+export type EndAlign = 'left' | 'right' | 'center';
+
+/** It's due this long before the end even when the lyrics run to the end (or there are none). */
 const LAST_SECONDS_MS = 15_000;
-/** Under the lyrics: the gap above the card, and the card's height (for "does it fit"). */
-const GAP = 28;
-const CARD_H = 84;
+/** The heads-up (no lyrics) stays this long. */
+const HEADS_UP_MS = 6_000;
+/** Under the lyrics: the gap above it and its height (for "is it on screen"). */
+const GAP = 30;
+const IN_LYRICS_H = 64;
 const SWAP = { duration: 260 };
 
 function lastLineEnd(lyrics: Lyrics | null): number {
@@ -29,100 +43,145 @@ function lastLineEnd(lyrics: Lyrics | null): number {
   return last;
 }
 
-/** The song after this one, once the card is due (checked twice a second), else null. */
-export function useNextUp(lyrics: Lyrics | null, nowMs: () => number, durationMs: () => number): { key: string; item: BaseItem } | null {
+/**
+ * The song after this one (never a radio station), and where the song is: past its last lyric
+ * line, and in its last seconds. Checked twice a second.
+ */
+export function useNextUp(
+  lyrics: Lyrics | null,
+  nowMs: () => number,
+  durationMs: () => number,
+): { next: NextSong | null; lyricsDone: boolean; endingSoon: boolean } {
   const next = usePlayer((s) => (s.repeat === 'one' ? undefined : (s.queue[s.index + 1] ?? (s.repeat === 'all' ? s.queue[0] : undefined))));
-  const [due, setDue] = useState(false);
+  const [lyricsDone, setLyricsDone] = useState(false);
+  const [endingSoon, setEndingSoon] = useState(false);
   useEffect(() => {
     const end = lastLineEnd(lyrics);
     const check = () => {
       const now = nowMs();
       const dur = durationMs();
-      setDue((end > 0 && now >= end) || (dur > 30_000 && dur - now <= LAST_SECONDS_MS));
+      setLyricsDone(end > 0 && now >= end);
+      setEndingSoon(dur > 30_000 && dur - now <= LAST_SECONDS_MS);
     };
     check();
     const id = setInterval(check, 500);
     return () => clearInterval(id);
   }, [lyrics, nowMs, durationMs]);
-  return due && next && !next.item.Radio ? { key: next.key, item: next.item } : null;
+  return { next: next && !next.item.Radio ? { key: next.key, item: next.item } : null, lyricsDone, endingSoon };
 }
 
-function Card({ item }: { item: BaseItem }) {
-  return (
-    <View style={styles.card}>
-      <Artwork item={item} size={64} rounded={8} />
-      <View style={styles.text}>
-        <TT variant="label" color="rgba(255,255,255,0.65)">
-          Next Up
-        </TT>
-        <TT variant="bodyStrong" numberOfLines={1} color="#FFFFFF">
-          {item.Name}
-        </TT>
-        <TT variant="caption" numberOfLines={1} color="rgba(255,255,255,0.7)">
-          {artistLine(item)}
-        </TT>
-      </View>
-    </View>
-  );
-}
-
-/** True (1) while the card fits under the lyrics on screen. */
-function fits(endY: SharedValue<number>, height: number) {
+/** 1 while the part under the lyrics is on screen. */
+function onScreen(endY: SharedValue<number>, height: number) {
   'worklet';
   const y = endY.get();
-  return y > 0 && y + GAP + CARD_H <= height ? 1 : 0;
+  return y > 0 && y + GAP + IN_LYRICS_H <= height ? 1 : 0;
 }
 
 /**
- * Under the lyrics: placed where they end (`endY`, from the lyrics view) inside a stage `height`
- * tall. Shown only while it fits.
+ * Under the lyrics, as one more part of them: placed where they end (`endY`, from the lyrics
+ * view) in a stage `width` × `height`, lined up like the last line (`align`, `pad`).
  */
-export function NextUpUnderLyrics({ next, endY, height }: { next: { key: string; item: BaseItem }; endY: SharedValue<number>; height: number }) {
+export function NextUpInLyrics({
+  next,
+  endY,
+  align,
+  pad,
+  width,
+  height,
+}: {
+  next: NextSong;
+  endY: SharedValue<number>;
+  align: EndAlign;
+  pad: number;
+  width: number;
+  height: number;
+}) {
   const t = useTheme();
   const style = useAnimatedStyle(() => {
-    const on = fits(endY, height);
+    const on = onScreen(endY, height);
     return {
       opacity: t.reduceMotion ? on : withTiming(on, SWAP),
       transform: [{ translateY: Math.max(0, endY.get()) + GAP }],
     };
   });
+  const right = align === 'right';
   return (
-    <Animated.View key={next.key} entering={t.reduceMotion ? undefined : FadeIn.duration(420)} exiting={t.reduceMotion ? undefined : FadeOut.duration(300)} style={[styles.under, style]} pointerEvents="none">
-      <Card item={next.item} />
+    <Animated.View style={[styles.inLyrics, { width, paddingHorizontal: pad }, style]} pointerEvents="none">
+      <Animated.View
+        key={next.key}
+        // Floats up into place, like the desktop's.
+        entering={t.reduceMotion ? FadeIn.duration(300) : FadeInUp.duration(600)}
+        exiting={FadeOut.duration(300)}
+        style={[styles.inRow, right && styles.rowRight, align === 'center' && styles.rowCentre]}>
+        <Artwork item={next.item} size={52} rounded={7} />
+        <View style={[styles.inText, right && styles.textRight]}>
+          <TT variant="label" color="rgba(255,255,255,0.75)">
+            Next Up
+          </TT>
+          <TT numberOfLines={1} style={[styles.inTitle, { fontFamily: t.fonts.black }, right && styles.textRight]}>
+            {next.item.Name}
+          </TT>
+          <TT variant="caption" numberOfLines={1} color="rgba(255,255,255,0.8)" style={right ? styles.textRight : undefined}>
+            {artistLine(next.item)}
+          </TT>
+        </View>
+      </Animated.View>
     </Animated.View>
   );
 }
 
 /**
- * In the corner. With `endY` (lyrics on screen) it steps aside while the card under the lyrics
- * fits, and takes over when that one can't.
+ * The heads-up in the top right corner (place it there): in for a few seconds, then out. Mount
+ * it when it's due; it goes by itself.
  */
-export function NextUpCorner({ next, endY, height }: { next: { key: string; item: BaseItem }; endY?: SharedValue<number>; height: number }) {
+export function NextUpHeadsUp({ next }: { next: NextSong }) {
   const t = useTheme();
-  const style = useAnimatedStyle(() => {
-    const on = endY ? 1 - fits(endY, height) : 1;
-    return { opacity: t.reduceMotion ? on : withTiming(on, SWAP) };
-  });
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setGone(true), HEADS_UP_MS);
+    return () => clearTimeout(id);
+  }, []);
+  if (gone) return null;
   return (
-    <Animated.View key={next.key} entering={t.reduceMotion ? undefined : FadeIn.duration(420)} exiting={t.reduceMotion ? undefined : FadeOut.duration(300)} style={[styles.corner, style]} pointerEvents="none">
-      <Card item={next.item} />
+    <Animated.View
+      entering={t.reduceMotion ? FadeIn.duration(300) : FadeInRight.duration(480)}
+      exiting={t.reduceMotion ? FadeOut.duration(300) : FadeOutRight.duration(420)}
+      style={styles.pill}
+      pointerEvents="none">
+      <Artwork item={next.item} size={40} rounded={6} />
+      <View style={styles.pillText}>
+        <TT variant="label" color="rgba(255,255,255,0.6)">
+          Next Up
+        </TT>
+        <TT variant="caption" numberOfLines={1} color="#FFFFFF">
+          <TT variant="caption" color="#FFFFFF" style={{ fontFamily: t.fonts.bold }}>
+            {next.item.Name}
+          </TT>
+          {`  ·  ${artistLine(next.item)}`}
+        </TT>
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    maxWidth: 420,
-    height: CARD_H,
+  inLyrics: { position: 'absolute', left: 0, top: 0 },
+  inRow: { flexDirection: 'row', alignItems: 'center', gap: 14, maxWidth: '90%' },
+  rowRight: { alignSelf: 'flex-end', flexDirection: 'row-reverse' },
+  rowCentre: { alignSelf: 'center' },
+  inText: { flexShrink: 1 },
+  textRight: { textAlign: 'right', alignItems: 'flex-end' },
+  inTitle: { fontSize: 22, lineHeight: 27, color: '#FFFFFF', letterSpacing: -0.3 },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 10,
-    paddingRight: 18,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.38)',
+    gap: 10,
+    maxWidth: 340,
+    paddingVertical: 6,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.34)',
   },
-  text: { flexShrink: 1, gap: 1 },
-  under: { position: 'absolute', left: 0, top: 0 },
-  corner: { position: 'absolute', right: 0, bottom: 0 },
+  pillText: { flexShrink: 1 },
 });

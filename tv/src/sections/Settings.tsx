@@ -219,10 +219,16 @@ export function Settings() {
           />
           <Row
             label="Progress When Idle"
-            detail="A thin progress line stays on the player when the controls hide"
-            value={onOff(perf.idleProgress)}
+            detail={
+              perf.idleProgress === 'cover'
+                ? 'A thin progress line stays under the cover when the controls hide'
+                : perf.idleProgress === 'bottom'
+                  ? 'A thin progress line stays along the bottom when the controls hide'
+                  : 'Nothing stays when the controls hide'
+            }
+            value={perf.idleProgress === 'cover' ? 'Under Cover' : perf.idleProgress === 'bottom' ? 'Bottom' : 'Off'}
             memo="idle-progress"
-            onPress={() => setPerformance('idleProgress', !perf.idleProgress)}
+            onPress={() => setPerformance('idleProgress', next(['off', 'bottom', 'cover'] as const, perf.idleProgress))}
           />
           <Row
             label="Glass"

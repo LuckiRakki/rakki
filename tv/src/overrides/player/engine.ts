@@ -5,8 +5,12 @@
 // - Android's system media controls: the TV knows what's playing (Google TV's dashboard and
 //   ambient mode show the song), and a foreground service keeps it playing in the background.
 // - The next song is loaded ahead, so songs follow each other with almost no gap.
-// - Jellyfin's converted streams come as one plain file instead of HLS: ExoPlayer picks HLS by
-//   the address (.m3u8), and the /universal address doesn't say.
+// - Songs in a format the TV plays come as the original file, sent as it is (seekable anywhere,
+//   full quality, nothing converted on the server). Jellyfin's /universal converted every song
+//   the TV asked for into one growing AAC stream that ExoPlayer can't seek in (1.5.0's "seeking
+//   doesn't work"); it's still used for the rest, as one plain file instead of HLS (ExoPlayer
+//   picks HLS by the address, .m3u8, and the /universal address doesn't say), and a seek there
+//   asks the server for the song from that point.
 // - Play and pause from outside the app (the media session, Assistant, HDMI-CEC) are followed.
 // - Crossfade (Settings, or the player's More menu): a second player starts the next song
 //   quietly and the two swap volumes over a few seconds. The media session moves with it.
@@ -28,6 +32,7 @@ import type {
   StateEvent,
   TrackChangeEvent,
 } from '../../../../modules/rakki-audio';
+import { usePlayer } from '@/player/store';
 import { useCrossfade } from '~/tv/crossfade';
 
 export type { Progress, RakkiTrack, RepeatMode, StateEvent, TrackChangeEvent, ErrorEvent };
@@ -58,14 +63,53 @@ export interface PlayerEngine {
   subscribe(handlers: EngineHandlers): () => void;
 }
 
+/** Formats the TV plays as they are (ExoPlayer and Android's own decoders). */
+const PLAYS_AS_IS = new Set(['mp3', 'flac', 'm4a', 'mp4', 'aac', 'ogg', 'oga', 'opus', 'wav']);
+/** Of those, the big ones (lossless): not loaded ahead whole (expo-audio keeps a preload in memory). */
+const BIG = new Set(['flac', 'wav']);
+/** The /universal link's "no quality cap" (src/api/jellyfin.ts streamUrl). */
+const ORIGINAL_BPS = 140_000_000;
+
+function param(url: string, name: string): string | null {
+  const m = new RegExp(`[?&]${name}=([^&]*)`).exec(url);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** A song's file format, from the queue (Jellyfin's Container: "mp3", "flac", "m4a,mp4"...). */
+function containerOf(key: string): string {
+  const item = usePlayer.getState().queue.find((q) => q.key === key)?.item;
+  return (item?.Container ?? '').toLowerCase().split(',')[0];
+}
+
 /**
- * Jellyfin's /universal stream, converted (when the file can't play as it is, or is over the
- * quality cap) as a plain AAC file rather than HLS segments, which ExoPlayer can't tell from
- * the address. Files that play as they are still stream untouched.
+ * What the TV plays for a song link:
+ * - At Original quality, a file the TV plays as it is: the file itself (/stream?static=true),
+ *   which the player seeks in with byte ranges.
+ * - Otherwise Jellyfin's /universal conversion, as a plain AAC file rather than HLS segments
+ *   (ExoPlayer can't tell HLS from the address). It can't seek: see seekTo.
+ * (A retry after a failed song, /universal asking for a conversion, goes the second way.)
+ * Other links (radio, a downloaded file) are left alone.
  */
-export function androidStreamUrl(url: string): string {
+export function androidStreamUrl(url: string, container = ''): string {
   if (!url.includes('/universal?')) return url;
+  const primary = (param(url, 'Container') ?? '').startsWith('mp3');
+  if (primary && PLAYS_AS_IS.has(container) && Number(param(url, 'MaxStreamingBitrate')) >= ORIGINAL_BPS) {
+    const base = url.slice(0, url.indexOf('/universal?'));
+    const key = param(url, 'ApiKey') ?? '';
+    const device = param(url, 'DeviceId') ?? '';
+    return `${base}/stream?static=true&DeviceId=${encodeURIComponent(device)}&ApiKey=${encodeURIComponent(key)}`;
+  }
   return url.replace('TranscodingProtocol=hls', 'TranscodingProtocol=http').replace('TranscodingContainer=ts', 'TranscodingContainer=aac');
+}
+
+/** The link this engine plays for a track. */
+function streamOf(t: RakkiTrack): string {
+  return androidStreamUrl(t.url, t.live ? '' : containerOf(t.key));
+}
+
+/** A link the server converts as it streams (it can't be sought in). */
+function converted(url: string): boolean {
+  return url.includes('/universal?');
 }
 
 /**
@@ -75,11 +119,20 @@ export function androidStreamUrl(url: string): string {
  */
 function streamFrom(url: string, seconds: number): string {
   if (!url.includes('/universal?') || seconds <= 0) return url;
-  return `${url}&StartTimeTicks=${Math.round(seconds * 10_000_000)}`;
+  // A new PlaySessionId too: Jellyfin names a converted stream's file after the session (not the
+  // start time), so the same one hands back the conversion already running, from the beginning.
+  const session = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const fresh = /([?&])PlaySessionId=[^&]*/.test(url)
+    ? url.replace(/([?&])PlaySessionId=[^&]*/, `$1PlaySessionId=${session}`)
+    : `${url}&PlaySessionId=${session}`;
+  return `${fresh}&StartTimeTicks=${Math.round(seconds * 10_000_000)}`;
 }
 
-/** How long a seek may take to land before the song is asked for from that point instead. */
-const SEEK_CHECK_MS = 1500;
+/**
+ * A converted song asks the server for the song from the new point once the seeks stop coming
+ * (holding Right on the bar seeks every few hundred milliseconds; each ask starts a conversion).
+ */
+const RELOAD_AFTER_MS = 350;
 
 /** How long after our own play or pause a different state is still ours settling in. */
 const SETTLE_MS = 1500;
@@ -115,6 +168,8 @@ function tvEngine(): PlayerEngine {
   /** Where the current player's stream starts in the song (after a seek the server did). */
   let base = 0;
   let seekCheck: ReturnType<typeof setTimeout> | null = null;
+  /** A converted song's seek waiting to be asked for: where the song is, meanwhile. */
+  let pending: number | null = null;
   let last: Progress = { position: 0, duration: 0, buffered: 0, playing: false };
   const listeners = new Set<EngineHandlers>();
 
@@ -194,9 +249,12 @@ function tvEngine(): PlayerEngine {
     index = next;
     const t = tracks[next]!;
     commandAt = Date.now();
-    to.replace({ uri: androidStreamUrl(t.url) });
+    to.replace({ uri: streamOf(t) });
     to.volume = 0;
     to.play();
+    if (seekCheck) clearTimeout(seekCheck);
+    seekCheck = null;
+    pending = null;
     base = 0;
     last = { position: 0, duration: t.duration, buffered: 0, playing: false };
     fading = { from, gain: ended?.gain ?? 1, start: Date.now(), ms: seconds * 1000 };
@@ -229,8 +287,11 @@ function tvEngine(): PlayerEngine {
     const n = nextIndex();
     const t = n === null || n === index ? undefined : tracks[n];
     if (!t || t.live) return;
-    const url = androidStreamUrl(t.url);
+    const url = streamOf(t);
     if (url === preloaded) return;
+    // A lossless file is 30 to 40 MB: kept whole in memory, it could cost Rakki its place on
+    // Lucki's TV. It starts from the network instead.
+    if (!converted(url) && BIG.has(containerOf(t.key))) return;
     preloaded = url;
     // expo-audio keeps every preloaded song whole in memory until it's cleared (Java heap, 5 to
     // 10 MB a song: 1.3.x grew that much at each song change). Only the next one is kept; the
@@ -250,7 +311,7 @@ function tvEngine(): PlayerEngine {
     // Streamed from part way in, the player's own length is what's left: the song's is used.
     const own = s.duration > 0 && Number.isFinite(s.duration) ? s.duration : 0;
     const duration = base > 0 ? (tracks[index]?.duration || own + base) : own || (tracks[index]?.duration ?? 0);
-    last = { position: s.currentTime + base, duration, buffered: 0, playing: s.playing };
+    last = { position: pending ?? s.currentTime + base, duration, buffered: 0, playing: s.playing };
     if (s.error) {
       listeners.forEach((l) => l.onError({ key: tracks[index]?.key ?? null, index, message: s.error! }));
     }
@@ -307,8 +368,10 @@ function tvEngine(): PlayerEngine {
     if (!t) return;
     commandAt = Date.now();
     if (seekCheck) clearTimeout(seekCheck);
+    seekCheck = null;
+    pending = null;
     base = 0;
-    p.replace({ uri: androidStreamUrl(t.url) });
+    p.replace({ uri: streamOf(t) });
     p.volume = volume * t.gain;
     if (position > 0) void p.seekTo(position);
     last = { position, duration: t.duration, buffered: 0, playing: false };
@@ -394,22 +457,31 @@ function tvEngine(): PlayerEngine {
       const t = tracks[index];
       if (!p || !t) return;
       if (seekCheck) clearTimeout(seekCheck);
+      seekCheck = null;
+      pending = null;
       last = { ...last, position: s };
-      // Back inside what this stream covers: an ordinary seek. Before its start (a stream from
-      // part way in): ask for the song from there.
-      if (s >= base) await p.seekTo(s - base).catch(() => {});
-      // Didn't land (a converted song can't seek): the song from that point instead.
-      const landed = () => s >= base && Math.abs(p.currentTime + base - s) < 3;
-      const reload = () => {
-        if (p !== player || tracks[index] !== t || landed()) return;
+      const url = streamOf(t);
+      if (!converted(url) || t.live) {
+        await p.seekTo(s).catch(() => {});
+        return;
+      }
+      // Converted as it streams: ExoPlayer can't seek in that (a seek went back to the start),
+      // so the server sends the song from there instead, once the seeks stop coming. Checked by
+      // key: the queue is sent again now and then (a like, the network changing), with the same
+      // songs as new objects, and 1.5.0's check by object never asked.
+      const key = t.key;
+      pending = s;
+      seekCheck = setTimeout(() => {
+        seekCheck = null;
+        pending = null;
+        const now = tracks[index];
+        if (p !== player || now?.key !== key) return;
         base = s;
         commandAt = Date.now();
-        p.replace({ uri: streamFrom(androidStreamUrl(t.url), s) });
-        p.volume = volume * t.gain;
+        p.replace({ uri: streamFrom(streamOf(now), s) });
+        p.volume = volume * now.gain;
         if (intendsToPlay) p.play();
-      };
-      if (s < base) reload();
-      else seekCheck = setTimeout(reload, SEEK_CHECK_MS);
+      }, RELOAD_AFTER_MS);
     },
     async setRepeatMode(m) {
       repeat = m;

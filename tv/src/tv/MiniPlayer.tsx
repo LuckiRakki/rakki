@@ -1,9 +1,11 @@
 // The mini player down the left of the browse screen: the whole side is what's playing. Closed,
 // it's the cover with a thin progress line under it; move Left onto it and a floating card slides
 // in over the page (the album's colour washing down a dark card: cover, song, the progress bar,
-// then Like, Previous, Play / Pause, Next and Open Player in one row), landing on Play / Pause. Right (from its right-hand edge) or Up leaves it, and it closes again.
+// then Like, Previous, Play / Pause, Next and Open Player in one row), landing on Play / Pause.
+// Inside, the arrows move freely; it closes only on Back, Up out of it, or Right from its
+// right-hand edge (Open Player or the cover).
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import type { BaseItem } from '@/api/jellyfin';
@@ -18,12 +20,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { openPlayer } from '@/ui/nav';
 import { useTheme } from '@/ui/theme';
 import { IconButton } from '~/tv/Buttons';
-import { Focus, Ring, focusedNowRef } from '~/tv/Focus';
+import { Focus, Ring } from '~/tv/Focus';
 import { TVFocusGuideView, useTVEventHandler, type HWEvent } from '~/tv/platform';
 import { SeekBar } from '~/tv/SeekBar';
 import { MOTION, TT, TV } from '~/tv/ui';
 
-const UP = 1;
+const DOWN = 0;
+/** The controls Right leaves the card from (nothing of the card is right of them). */
+const RIGHT_EDGE = new Set(['mini:open', 'mini:cover']);
+/** Focus that arrived this recently came with the press itself (it moved there, it wasn't there). */
+const ARRIVED_MS = 180;
 const COVER_SMALL = 52;
 /** Open: a floating card over the page. */
 const CARD_W = 340;
@@ -65,14 +71,29 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
     return () => clearTimeout(id);
   }, [open]);
 
-  // Right on its right-hand edge (where Android finds nothing further right) goes back to the page.
-  useTVEventHandler((e: HWEvent) => {
-    if (!inside.current || e.eventType !== 'right' || e.eventKeyAction !== UP) return;
-    const before = focusedNowRef();
-    setTimeout(() => {
-      if (inside.current && focusedNowRef() === before) onLeaveRight();
-    }, 120);
+  // Which control has focus, and since when. 1.5.0 compared focus before and after the key's
+  // release, but focus had already moved on the press, so any Right (Play to Next) "found
+  // nothing" and closed the card.
+  const at = useRef({ memo: '', since: 0 });
+  const [focused] = useState(() => (memo: string) => () => {
+    at.current = { memo, since: Date.now() };
   });
+  // Right from the right-hand edge goes back to the page (the card keeps Right inside itself).
+  useTVEventHandler((e: HWEvent) => {
+    if (!inside.current || e.eventType !== 'right' || e.eventKeyAction !== DOWN) return;
+    const { memo, since } = at.current;
+    if (RIGHT_EDGE.has(memo) && Date.now() - since > ARRIVED_MS) onLeaveRight();
+  });
+  // Back closes it (focus goes back to the page).
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!inside.current) return false;
+      onLeaveRight();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, onLeaveRight]);
 
   // Slides and fades (transforms only): the old panel grew in width, which laid out the whole
   // screen again on every frame of the opening.
@@ -86,6 +107,10 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
   return (
     <TVFocusGuideView
       style={[styles.guide, { width: open ? CARD_W + CARD_MARGIN * 2 : TV.pageLeft }]}
+      // Open, Left, Right and Down stay inside (Right leaves from the edge, above); Up leaves.
+      trapFocusLeft={open}
+      trapFocusRight={open}
+      trapFocusDown={open}
       onFocusEnter={() => {
         inside.current = true;
         setOpen(true);
@@ -106,7 +131,7 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
                 {radio ? 'On the Radio' : playing ? 'Now Playing' : 'Paused'}
               </TT>
             </View>
-            <Focus ring={false} grow={1.03} memo="mini:cover" onPress={() => openPlayer()} accessibilityLabel="Open Player">
+            <Focus ring={false} grow={1.03} memo="mini:cover" onFocus={focused('mini:cover')} onPress={() => openPlayer()} accessibilityLabel="Open Player">
               {(focused) => (
                 <View style={styles.coverWrap}>
                   <Artwork item={track} size={COVER_BIG} rounded={16} style={styles.shadow} />
@@ -122,14 +147,14 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
             </TT>
             {radio ? null : (
               <View style={{ marginTop: 14 }}>
-                <SeekBar width={INNER} />
+                <SeekBar width={INNER} onFocus={focused('mini:seek')} />
               </View>
             )}
             <View style={styles.controls}>
               {radio ? null : (
-                <IconButton icon={liked ? 'heart' : 'heart-outline'} label={liked ? 'Liked' : 'Like'} active={liked} size={42} memo="mini:like" onPress={() => void setLiked(track, !liked)} />
+                <IconButton icon={liked ? 'heart' : 'heart-outline'} label={liked ? 'Liked' : 'Like'} active={liked} size={42} memo="mini:like" onFocus={focused('mini:like')} onPress={() => void setLiked(track, !liked)} />
               )}
-              {radio ? null : <IconButton icon="play-skip-back" label="Previous" size={46} memo="mini:prev" onPress={() => usePlayer.getState().previous()} />}
+              {radio ? null : <IconButton icon="play-skip-back" label="Previous" size={46} memo="mini:prev" onFocus={focused('mini:prev')} onPress={() => usePlayer.getState().previous()} />}
               <IconButton
                 ref={play}
                 icon={playing ? (radio ? 'stop' : 'pause') : 'play'}
@@ -138,11 +163,14 @@ function Mini({ track, onLeaveRight }: { track: BaseItem; onLeaveRight: () => vo
                 primary
                 size={62}
                 memo="mini:play"
-                onFocus={() => setLanded(true)}
+                onFocus={() => {
+                  focused('mini:play')();
+                  setLanded(true);
+                }}
                 onPress={() => usePlayer.getState().toggle()}
               />
-              {radio ? null : <IconButton icon="play-skip-forward" label="Next" size={46} memo="mini:next" onPress={() => usePlayer.getState().next()} />}
-              <IconButton icon="expand" label="Open Player" size={42} memo="mini:open" onPress={() => openPlayer()} />
+              {radio ? null : <IconButton icon="play-skip-forward" label="Next" size={46} memo="mini:next" onFocus={focused('mini:next')} onPress={() => usePlayer.getState().next()} />}
+              <IconButton icon="expand" label="Open Player" size={42} memo="mini:open" onFocus={focused('mini:open')} onPress={() => openPlayer()} />
             </View>
           </View>
         </Animated.View>
