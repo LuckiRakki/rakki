@@ -1,5 +1,18 @@
 # Rakki for Google TV
 
+## 1.4.0, update (2026-12-15)
+
+- **No screensaver over the player.** The player keeps the screen on, and keeps it on after you
+  come back from another app or input (Google TV's Backdrop came up 10 minutes after the last
+  button press).
+- **Next Up card in the lyrics**, like the desktop's: once the lyrics are done, or in a song's
+  last 15 seconds, the next song shows in the corner with its cover.
+- **The lyrics step aside when they're done.** 4 seconds after the last line, with 20 seconds or
+  more of song left, the lyrics fade and the cover and song move to the middle (as for a song
+  without lyrics). Seek back and they return.
+- **Home and Your Library open with what they showed last time** instead of empty rows, then
+  refresh as the server answers.
+
 ## 1.3.9, update (2026-12-15)
 
 - Cleaner focus: the thick white square around the selected item is now a thin soft outline with
