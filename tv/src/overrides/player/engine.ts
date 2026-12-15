@@ -168,6 +168,12 @@ function tvEngine(): PlayerEngine {
   /** Where the current player's stream starts in the song (after a seek the server did). */
   let base = 0;
   let seekCheck: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The link the current player is actually playing. Not worked out again from the track: the
+   * queue is sent again when the quality changes, and the song already playing keeps the stream
+   * it started with (1.6.0 then took a converted stream for the file itself and seeked in it).
+   */
+  let playingUrl = '';
   /** A converted song's seek waiting to be asked for: where the song is, meanwhile. */
   let pending: number | null = null;
   let last: Progress = { position: 0, duration: 0, buffered: 0, playing: false };
@@ -249,7 +255,8 @@ function tvEngine(): PlayerEngine {
     index = next;
     const t = tracks[next]!;
     commandAt = Date.now();
-    to.replace({ uri: streamOf(t) });
+    playingUrl = streamOf(t);
+    to.replace({ uri: playingUrl });
     to.volume = 0;
     to.play();
     if (seekCheck) clearTimeout(seekCheck);
@@ -371,7 +378,8 @@ function tvEngine(): PlayerEngine {
     seekCheck = null;
     pending = null;
     base = 0;
-    p.replace({ uri: streamOf(t) });
+    playingUrl = streamOf(t);
+    p.replace({ uri: playingUrl });
     p.volume = volume * t.gain;
     if (position > 0) void p.seekTo(position);
     last = { position, duration: t.duration, buffered: 0, playing: false };
@@ -460,8 +468,7 @@ function tvEngine(): PlayerEngine {
       seekCheck = null;
       pending = null;
       last = { ...last, position: s };
-      const url = streamOf(t);
-      if (!converted(url) || t.live) {
+      if (!converted(playingUrl) || t.live) {
         await p.seekTo(s).catch(() => {});
         return;
       }
@@ -476,9 +483,19 @@ function tvEngine(): PlayerEngine {
         pending = null;
         const now = tracks[index];
         if (p !== player || now?.key !== key) return;
-        base = s;
         commandAt = Date.now();
-        p.replace({ uri: streamFrom(streamOf(now), s) });
+        const url = streamOf(now);
+        if (converted(url)) {
+          base = s;
+          playingUrl = streamFrom(url, s);
+          p.replace({ uri: playingUrl });
+        } else {
+          // The quality changed to Original since this song started: the file itself, from there.
+          base = 0;
+          playingUrl = url;
+          p.replace({ uri: url });
+          void p.seekTo(s).catch(() => {});
+        }
         p.volume = volume * now.gain;
         if (intendsToPlay) p.play();
       }, RELOAD_AFTER_MS);
