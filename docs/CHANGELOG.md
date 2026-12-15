@@ -6,6 +6,14 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.6.0 (2026-12-15)
+- **The visualizer takes over when a song's lyrics are done.** On the lyrics screen, once the
+  last line has been sung and the credits have had about 4 seconds, if there are still 20
+  seconds or more of song left the lyrics fade out and the visualizer fades in (its look:
+  Settings → Look → Visualizer). Seek back into the lyrics and they fade back.
+- **Desktop: the same in the lyrics view and the full player's lyrics** (and full screen).
+  Desktop 2.6.0, not built yet.
+
 ## 2.5.3 (2026-12-12)
 - **The player opens with its moving background already there.** With Look → Now Playing →
   Background → Moving, the player used to slide up showing the plain colour and the cover

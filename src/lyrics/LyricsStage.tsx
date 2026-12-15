@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { useLyrics } from '@/lyrics/fetch';
+import { OUTRO_FADE_MS, useLyricsOutro } from '@/lyrics/outro';
 import { RegularLyricsView } from '@/lyrics/RegularLyricsView';
 import type { Lyrics, LyricsBundle } from '@/lyrics/types';
 import { usePlayer } from '@/player/store';
@@ -78,7 +79,17 @@ export function LyricsStage({
   visualizer?: boolean;
 }) {
   const styles = useStyles();
+  const t = useTheme();
   const layout: SpicyLayout = { anchor: ANCHOR, fadeTop: FADE_TOP, fadeBottom: footerSpace + 40 };
+  // A long ending after the lyrics: the visualizer takes over (lyrics/outro.ts).
+  const outro = useLyricsOutro(visualizer ? null : lyrics, nowMs, durationMs);
+  const fade = useSharedValue(0);
+  useEffect(() => {
+    const to = outro ? 1 : 0;
+    fade.set(t.reduceMotion ? to : withTiming(to, { duration: OUTRO_FADE_MS }));
+  }, [outro, fade, t.reduceMotion]);
+  const lyricsStyle = useAnimatedStyle(() => ({ opacity: 1 - fade.get() }));
+  const vizStyle = useAnimatedStyle(() => ({ opacity: fade.get() }));
   return (
     <View style={StyleSheet.absoluteFill}>
       {mode === 'spicy' ? (
@@ -93,7 +104,9 @@ export function LyricsStage({
             <VisualizerPanel />
           </View>
         ) : lyrics ? (
-          mode === 'spicy' ? (
+          <>
+          <Animated.View style={[{ flex: 1 }, lyricsStyle]} pointerEvents={outro ? 'none' : 'auto'}>
+          {mode === 'spicy' ? (
             <SpicyLyrics
               key={lyricsKey(lyrics)}
               lyrics={lyrics}
@@ -113,7 +126,14 @@ export function LyricsStage({
               fadeTop={FADE_TOP}
               fadeBottom={footerSpace + 40}
             />
-          )
+          )}
+          </Animated.View>
+          {outro ? (
+            <Animated.View style={[StyleSheet.absoluteFill, CENTER, { paddingBottom: footerSpace }, vizStyle]} pointerEvents="none">
+              <VisualizerPanel />
+            </Animated.View>
+          ) : null}
+          </>
         ) : (
           <View style={[styles.empty, { paddingBottom: footerSpace }]}>
             {loading ? <ActivityIndicator color="#fff" /> : <NoLyrics />}

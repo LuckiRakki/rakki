@@ -98,3 +98,11 @@
 .lm-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; color: rgba(255, 255, 255, 0.7); padding-bottom: 6vh; }
 .lm-empty h2 { font-size: 26px; font-weight: 900; color: #fff; }
 .lm-empty p { color: rgba(255, 255, 255, 0.65); }
+/* A long ending after the lyrics: the visualizer takes over (lyrics/LyricsOutro.tsx). */
+.lyrics-outro { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.lo-lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; transition: opacity 0.9s ease; }
+.lo-lyrics > .lyrics, .lo-lyrics > .spicy-view { flex: 1; min-height: 0; }
+.lyrics-outro.on > .lo-lyrics { opacity: 0; pointer-events: none; }
+.lo-viz { position: absolute; inset: 8% 0; animation: lo-in 0.9s ease both; }
+@keyframes lo-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lo-lyrics { transition: none; } .lo-viz { animation: none; } }

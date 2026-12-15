@@ -18,6 +18,7 @@ import { useLayout, type PlayerTab } from '~/layout/layout';
 import { formatOf } from '~/layout/NowPlayingPanel';
 import { useLyrics } from '@/lyrics/fetch';
 import { useSettings } from '@/settings/store';
+import { LyricsOutro } from '~/lyrics/LyricsOutro';
 import { LyricsView, pickLyrics, useNoLyrics } from '~/lyrics/LyricsView';
 import { SpicyView } from '~/spicy/SpicyView';
 import { LyricsSettings } from '~/lyrics/LyricsSettings';
@@ -137,8 +138,11 @@ function PlayerLyrics() {
   const item = usePlayer((s) => s.queue[s.index]);
   const q = useLyrics(item?.Radio ? undefined : item?.Id);
   const lyrics = pickLyrics(q.data);
-  if (mode === 'spicy' && lyrics) return <SpicyView key={item?.Id} lyrics={lyrics} itemId={item?.Id} />;
-  return <LyricsView variant="big" />;
+  return (
+    <LyricsOutro lyrics={lyrics} itemId={item?.Id}>
+      {mode === 'spicy' && lyrics ? <SpicyView key={item?.Id} lyrics={lyrics} itemId={item?.Id} /> : <LyricsView variant="big" />}
+    </LyricsOutro>
+  );
 }
 
 const TABS: { tab: PlayerTab; label: string; icon: typeof ListMusic }[] = [
