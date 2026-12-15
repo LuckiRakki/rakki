@@ -218,6 +218,13 @@ export function Settings() {
             onPress={() => setLyricAlign(lyricAlign === 'center' ? 'left' : 'center')}
           />
           <Row
+            label="Progress When Idle"
+            detail="A thin progress line stays on the player when the controls hide"
+            value={onOff(perf.idleProgress)}
+            memo="idle-progress"
+            onPress={() => setPerformance('idleProgress', !perf.idleProgress)}
+          />
+          <Row
             label="Glass"
             detail={look.glass === 'frost' ? 'Smoked glass panels' : look.glass === 'clear' ? 'No panels, a dark fade' : 'Glass coloured by the album'}
             value={look.glass === 'frost' ? 'Frost' : look.glass === 'clear' ? 'Clear' : 'Tint'}

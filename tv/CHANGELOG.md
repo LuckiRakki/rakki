@@ -1,5 +1,23 @@
 # Rakki for Google TV
 
+## 1.5.0, update (2026-12-15)
+
+- **Seeking works on every song.** Songs the server converts arrive as one stream with no
+  length, which the TV's player can't move through; a seek there now asks the server for the
+  song from that point.
+- **The cover glides** to the middle (when the lyrics go away) and up when the controls come
+  back, even with fewer animations on.
+- **Next Up sits right under the lyrics** (after the credits) and scrolls with them; when they're
+  gone, or it wouldn't fit, it's in the corner as before.
+- **Look → Progress When Idle:** a thin progress line stays at the bottom of the player when the
+  controls hide.
+- **Smoother lyrics:** the glide to the next lines is even and a little longer (it used to make
+  most of the move in the first few frames, which looked choppy on the TV). A hiccup, such as a
+  song loading, no longer drops the lyrics to 30 frames a second for good.
+- **New side bar:** the mini player opens as a floating card washed in the album's colour, with
+  the controls in one row. It slides in (it used to grow, which laid out the whole screen again
+  on every frame).
+
 ## 1.4.0, update (2026-12-15)
 
 - **Fixed whole silent songs while Rakki plays in the background** (behind the screensaver or
