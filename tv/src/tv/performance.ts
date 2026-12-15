@@ -1,6 +1,6 @@
 // Settings → Performance: switches for what costs a TV's chip the most, for TVs that can't keep
 // up. The background and animations are the app's own settings (Look → Moving Background and
-// the app's motion); these two are the TV's own.
+// the app's motion); these are the TV's own (plus Look → Progress When Idle, kept here too).
 import { create } from 'zustand';
 
 import { readPref, writePref } from '@/lib/prefs';
@@ -12,9 +12,11 @@ export interface Performance {
   lightLyrics: boolean;
   /** The lyrics fade out at the top and bottom edges (an extra full-screen layer every frame). */
   lyricsFade: boolean;
+  /** Look → Progress When Idle: a thin progress line stays on the player when the controls hide. */
+  idleProgress: boolean;
 }
 
-const DEFAULTS: Performance = { lightLyrics: false, lyricsFade: true };
+const DEFAULTS: Performance = { lightLyrics: false, lyricsFade: true, idleProgress: false };
 
 function load(): Performance {
   try {

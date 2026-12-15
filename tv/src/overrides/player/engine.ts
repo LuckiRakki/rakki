@@ -68,6 +68,19 @@ export function androidStreamUrl(url: string): string {
   return url.replace('TranscodingProtocol=hls', 'TranscodingProtocol=http').replace('TranscodingContainer=ts', 'TranscodingContainer=aac');
 }
 
+/**
+ * The same song converted from `seconds` in (Jellyfin's StartTimeTicks). A song the server
+ * converts arrives as one growing AAC stream with no length, which ExoPlayer can't seek in, so
+ * a seek there asks the server for the song from that point instead.
+ */
+function streamFrom(url: string, seconds: number): string {
+  if (!url.includes('/universal?') || seconds <= 0) return url;
+  return `${url}&StartTimeTicks=${Math.round(seconds * 10_000_000)}`;
+}
+
+/** How long a seek may take to land before the song is asked for from that point instead. */
+const SEEK_CHECK_MS = 1500;
+
 /** How long after our own play or pause a different state is still ours settling in. */
 const SETTLE_MS = 1500;
 
@@ -99,6 +112,9 @@ function tvEngine(): PlayerEngine {
   let volume = 1;
   let commandAt = 0;
   let preloaded: string | null = null;
+  /** Where the current player's stream starts in the song (after a seek the server did). */
+  let base = 0;
+  let seekCheck: ReturnType<typeof setTimeout> | null = null;
   let last: Progress = { position: 0, duration: 0, buffered: 0, playing: false };
   const listeners = new Set<EngineHandlers>();
 
@@ -181,6 +197,7 @@ function tvEngine(): PlayerEngine {
     to.replace({ uri: androidStreamUrl(t.url) });
     to.volume = 0;
     to.play();
+    base = 0;
     last = { position: 0, duration: t.duration, buffered: 0, playing: false };
     fading = { from, gain: ended?.gain ?? 1, start: Date.now(), ms: seconds * 1000 };
     fadeTimer = setInterval(stepFade, 100);
@@ -198,7 +215,7 @@ function tvEngine(): PlayerEngine {
     const cur = tracks[index];
     const nt = n === null || n === index ? undefined : tracks[n];
     if (!cur || !nt || cur.live || nt.live || duration < seconds * 3) return null;
-    return duration - s.currentTime <= seconds ? n : null;
+    return duration - (s.currentTime + base) <= seconds ? n : null;
   }
 
   function nextIndex(): number | null {
@@ -230,8 +247,10 @@ function tvEngine(): PlayerEngine {
     // another app), and the fade's interval then never ran, so the next song played through at
     // volume 0, a whole silent song. Status updates keep coming from the player (4 a second).
     if (fading) stepFade();
-    const duration = s.duration > 0 && Number.isFinite(s.duration) ? s.duration : (tracks[index]?.duration ?? 0);
-    last = { position: s.currentTime, duration, buffered: 0, playing: s.playing };
+    // Streamed from part way in, the player's own length is what's left: the song's is used.
+    const own = s.duration > 0 && Number.isFinite(s.duration) ? s.duration : 0;
+    const duration = base > 0 ? (tracks[index]?.duration || own + base) : own || (tracks[index]?.duration ?? 0);
+    last = { position: s.currentTime + base, duration, buffered: 0, playing: s.playing };
     if (s.error) {
       listeners.forEach((l) => l.onError({ key: tracks[index]?.key ?? null, index, message: s.error! }));
     }
@@ -287,6 +306,8 @@ function tvEngine(): PlayerEngine {
     const t = tracks[i];
     if (!t) return;
     commandAt = Date.now();
+    if (seekCheck) clearTimeout(seekCheck);
+    base = 0;
     p.replace({ uri: androidStreamUrl(t.url) });
     p.volume = volume * t.gain;
     if (position > 0) void p.seekTo(position);
@@ -308,7 +329,7 @@ function tvEngine(): PlayerEngine {
     emit.state();
   }
 
-  return {
+  const engineApi: PlayerEngine = {
     native: false,
     async setQueue(t, i, position, autoplay) {
       const previousKey = tracks[index]?.key ?? null;
@@ -358,9 +379,7 @@ function tvEngine(): PlayerEngine {
     },
     async skipToPrevious() {
       if (last.position > 3 || (index === 0 && repeat === 'off')) {
-        endFade();
-        await player?.seekTo(0);
-        last = { ...last, position: 0 };
+        await engineApi.seekTo(0);
       } else {
         jump(index > 0 ? index - 1 : tracks.length - 1);
       }
@@ -371,8 +390,26 @@ function tvEngine(): PlayerEngine {
     async seekTo(s) {
       endFade();
       commandAt = Date.now();
-      await player?.seekTo(s);
+      const p = player;
+      const t = tracks[index];
+      if (!p || !t) return;
+      if (seekCheck) clearTimeout(seekCheck);
       last = { ...last, position: s };
+      // Back inside what this stream covers: an ordinary seek. Before its start (a stream from
+      // part way in): ask for the song from there.
+      if (s >= base) await p.seekTo(s - base).catch(() => {});
+      // Didn't land (a converted song can't seek): the song from that point instead.
+      const landed = () => s >= base && Math.abs(p.currentTime + base - s) < 3;
+      const reload = () => {
+        if (p !== player || tracks[index] !== t || landed()) return;
+        base = s;
+        commandAt = Date.now();
+        p.replace({ uri: streamFrom(androidStreamUrl(t.url), s) });
+        p.volume = volume * t.gain;
+        if (intendsToPlay) p.play();
+      };
+      if (s < base) reload();
+      else seekCheck = setTimeout(reload, SEEK_CHECK_MS);
     },
     async setRepeatMode(m) {
       repeat = m;
@@ -408,6 +445,7 @@ function tvEngine(): PlayerEngine {
       return () => listeners.delete(h);
     },
   };
+  return engineApi;
 }
 
 export const engine: PlayerEngine = tvEngine();

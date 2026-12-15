@@ -46,12 +46,19 @@ function free(pic: SkPicture | undefined) {
 
 /** How long everything must be still (paused, nothing moving) before drawing rests. */
 const SETTLE_MS = 1500;
+/** How long the glide to the next lines takes on the TV. */
+const GLIDE_MS = 720;
 /** Pictures kept after they're replaced, in case the screen is a frame or two behind. */
 const KEEP_PICTURES = 3;
 /** While resting, how often to look for play or a seek. */
 const REST_CHECK_MS = 50;
-/** A chip that can't keep up draws every other frame: a steady 30 looks smoother than 60 with stutters. */
-const SLOW_FRAME_MS = 22;
+/**
+ * A chip that can't keep up draws every other frame: a steady 30 looks smoother than 60 with
+ * stutters. Recording a frame takes longer than this (on average): every other frame; once it's
+ * back under the second figure: every frame again.
+ */
+const SLOW_WORK_MS = 11;
+const FAST_WORK_MS = 7;
 /** The settings a TV always draws with (see the top of this file). */
 const LIGHT = { lineGlowEnabled: false, lineBlurEnabled: false } as const;
 /** Settings → Performance → Lyrics Effects: Light. The words only sweep. */
@@ -68,6 +75,7 @@ export function SpicyLyricsView({
   nowMs,
   durationMs,
   layout = SPICY_LAYOUT_DEFAULTS,
+  onContentEnd,
 }: {
   lyrics: Lyrics;
   nowMs: () => number;
@@ -75,7 +83,13 @@ export function SpicyLyricsView({
   /** Tapping a line seeks on the phone; a TV has nothing to tap. */
   onSeek?: (ms: number) => void;
   layout?: SpicyLayout;
+  /** Where the lyrics (with their credits) end on screen, as they scroll: the Next Up card sits there. */
+  onContentEnd?: (y: number) => void;
 }) {
+  const endRef = useRef(onContentEnd);
+  useEffect(() => {
+    endRef.current = onContentEnd;
+  }, [onContentEnd]);
   const t = useTheme();
   const style = useLyricsStyle(useShallow((s) => ({ spicy: s.spicy, scale: s.spicySize, font: s.spicyFont, color: s.spicyColor })));
   const app = t.appearance.font;
@@ -104,6 +118,10 @@ export function SpicyLyricsView({
       fadeBottom: layout.fadeBottom,
     });
     s.cacheRows = true;
+    // An even glide to the next lines: the TV draws fewer frames, and the web mod's quick start
+    // turned into a few big jumps.
+    s.scrollMs = GLIDE_MS;
+    s.scrollEase = 'inOut';
     return s;
   }, [lyrics, lead, bg, credits, size.w, size.h, settings, layout.anchor, layout.fadeTop, layout.fadeBottom]);
 
@@ -116,10 +134,12 @@ export function SpicyLyricsView({
     let movedAt = 0;
     /** Where the picture up now was scrolled to (NaN: nothing drawn by this run yet). */
     let drawnY = Number.NaN;
+    let lastEnd = Number.NaN;
     const bounds = Skia.XYWHRect(0, 0, size.w, size.h);
     const rec = Skia.PictureRecorder();
     const old: SkPicture[] = [];
-    let avg = 1000 / 60;
+    /** The JS work per drawn frame, averaged: over budget, every other frame; well under, all again. */
+    let work = 8;
     let skip = false;
     let odd = false;
     const step = (now: number) => {
@@ -128,15 +148,16 @@ export function SpicyLyricsView({
         raf = requestAnimationFrame(step);
         return;
       }
-      if (last && !skip) {
-        avg += (Math.min(now - last, 100) - avg) / 30;
-        if (avg > SLOW_FRAME_MS) skip = true;
-      }
       const dt = last ? Math.min(now - last, 100) / 1000 : 0;
       last = now;
       const ms = nowMs();
       scene.tick(ms, dt, durationMs());
       const y = scene.scrollState.y;
+      const end = Math.round(scene.contentHeight + y);
+      if (end !== lastEnd) {
+        lastEnd = end;
+        endRef.current?.(end);
+      }
       if (ms !== lastMs || !scene.settled) movedAt = now;
       lastMs = ms;
       if (now - movedAt > SETTLE_MS) {
@@ -153,6 +174,7 @@ export function SpicyLyricsView({
         return;
       }
       drawnY = y;
+      const began = performance.now();
       const canvas = rec.beginRecording(bounds);
       if (edgeFade) scene.draw(canvas);
       else scene.drawUnfaded(canvas);
@@ -162,6 +184,10 @@ export function SpicyLyricsView({
       old.push(pic);
       // The view holds the newest; older ones are let go a few frames later.
       while (old.length > KEEP_PICTURES) free(old.shift());
+      // (A hiccup, such as a song loading, used to drop the lyrics to 30 for good.)
+      work += (Math.min(performance.now() - began, 50) - work) / 20;
+      if (!skip && work > SLOW_WORK_MS) skip = true;
+      else if (skip && work < FAST_WORK_MS) skip = false;
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);

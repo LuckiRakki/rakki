@@ -34,7 +34,9 @@ import { openMenu, useOverlays } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { IconButton } from '~/tv/Buttons';
 import { FocusScope } from '~/tv/Focus';
-import { NextUpCard } from '~/tv/NextUp';
+import { NextUpCorner, NextUpUnderLyrics, useNextUp } from '~/tv/NextUp';
+import { usePerformance } from '~/tv/performance';
+import { useProgressFill } from '@/player/useProgress';
 import { TVFocusGuideView, useTVEventHandler } from '~/tv/platform';
 import { SeekBar } from '~/tv/SeekBar';
 import { useShell } from '~/tv/shell';
@@ -44,9 +46,9 @@ import { TT, TV } from '~/tv/ui';
 const IDLE_MS = 5000;
 /** Going idle is slow and soft; coming back is quick (the remote wants an answer). */
 const HIDE = { duration: 800, easing: Easing.inOut(Easing.cubic) };
-const SHOW = { duration: 320, easing: Easing.out(Easing.cubic) };
+const SHOW = { duration: 420, easing: Easing.out(Easing.cubic) };
 /** The column moving to the middle (no lyrics) or back. */
-const MOVE = { duration: 560, easing: Easing.inOut(Easing.cubic) };
+const MOVE = { duration: 700, easing: Easing.inOut(Easing.cubic) };
 /** The song's lines settling when a new song's title takes another line. */
 const SETTLE = { duration: 300, easing: Easing.out(Easing.cubic) };
 /** Between the column and the lyrics; cover to song; song to controls. */
@@ -57,6 +59,8 @@ const CTRL_GAP = 20;
 const ART_MIN = 120;
 /** Where the sung line sits, down the lyrics. */
 const ANCHOR = 0.42;
+/** The lyrics' stage ends this far above the bottom edge. */
+const STAGE_BOTTOM = 12;
 /** A press this soon after waking the controls only woke them. */
 const WAKE_SWALLOW_MS = 450;
 
@@ -146,8 +150,10 @@ function NowPlaying({ track }: { track: BaseItem }) {
   };
   const shown = useSharedValue(1);
   useEffect(() => {
-    shown.set(t.reduceMotion ? (idle ? 0 : 1) : withTiming(idle ? 0 : 1, idle ? HIDE : SHOW));
-  }, [idle, shown, t.reduceMotion]);
+    // The cover moving is the player's own motion: it glides even with fewer animations (it's
+    // only a transform, nothing to lay out).
+    shown.set(withTiming(idle ? 0 : 1, idle ? HIDE : SHOW));
+  }, [idle, shown]);
 
   // No lyrics (once that's known; while they load the column stays where it was): the column
   // moves to the middle and the lyrics' side empties.
@@ -163,12 +169,16 @@ function NowPlaying({ track }: { track: BaseItem }) {
     return () => clearTimeout(id);
   }, [outro]);
   const lyricsGone = outro && faded;
+  // Next Up: under the Spicy lyrics while they're on screen, else in the corner.
+  const next = useNextUp(hasWords ? lyrics : null, timed.nowMs, timed.durationMs);
+  const lyricsEnd = useSharedValue(-1);
+  const underLyrics = hasWords && mode === 'spicy' && !outro;
   const solo = useSharedValue(soloNow ? 1 : 0);
   useEffect(() => {
     if (!known) return;
     const to = soloNow ? 1 : 0;
-    solo.set(t.reduceMotion ? to : withTiming(to, MOVE));
-  }, [known, soloNow, solo, t.reduceMotion]);
+    solo.set(withTiming(to, MOVE));
+  }, [known, soloNow, solo]);
 
   // The column: the cover is drawn big and scaled down while the controls show; the song and the
   // controls follow it. Heights of the song's lines and of the controls are measured, so a
@@ -217,6 +227,8 @@ function NowPlaying({ track }: { track: BaseItem }) {
 
   const stageLeft = left + colW + GUTTER;
   const stageW = width - stageLeft - TV.edgeX;
+  const stageH = height - TV.edgeY - STAGE_BOTTOM;
+  const idleProgress = usePerformance((s) => s.idleProgress);
   const stageStyle = useAnimatedStyle(() => ({ opacity: 1 - solo.get() }));
   const backdrop = radio ? (track.Radio?.coverUrl ?? track.Radio?.imageUri) : client?.imageUrl(track, 300);
   const tint = artColor(client?.blurhash(track));
@@ -238,6 +250,7 @@ function NowPlaying({ track }: { track: BaseItem }) {
                   durationMs={timed.durationMs}
                   onSeek={(ms) => p().seek(ms / 1000)}
                   layout={{ anchor: ANCHOR, fadeTop: 40, fadeBottom: 60 }}
+                  onContentEnd={(y) => lyricsEnd.set(y)}
                 />
               ) : (
                 <RegularLyricsView
@@ -252,13 +265,16 @@ function NowPlaying({ track }: { track: BaseItem }) {
               )}
             </Animated.View>
           ) : null}
+          {next && underLyrics && !lyricsGone ? <NextUpUnderLyrics next={next} endY={lyricsEnd} height={stageH} /> : null}
         </Animated.View>
 
-        {radio ? null : (
+        {next ? (
           <View style={[styles.nextUp, { left: stageLeft, right: TV.edgeX }]} pointerEvents="none">
-            <NextUpCard lyrics={hasWords ? lyrics : null} nowMs={timed.nowMs} durationMs={timed.durationMs} />
+            <NextUpCorner next={next} endY={underLyrics ? lyricsEnd : undefined} height={stageH} />
           </View>
-        )}
+        ) : null}
+
+        {idleProgress && !radio ? <IdleProgress shown={shown} width={width - TV.edgeX * 2} /> : null}
 
         <Animated.View style={[styles.column, { left, width: colW }, columnStyle]}>
           <TVFocusGuideView autoFocus style={styles.fill}>
@@ -348,6 +364,21 @@ function NowPlaying({ track }: { track: BaseItem }) {
   );
 }
 
+/**
+ * Look → Progress When Idle: a thin line along the bottom while the controls are hidden (it fades
+ * in as they go). Slid, not resized (an animated width lays out the whole screen every frame).
+ */
+function IdleProgress({ shown, width }: { shown: SharedValue<number>; width: number }) {
+  const fill = useProgressFill();
+  const bar = useAnimatedStyle(() => ({ opacity: 1 - shown.get() }));
+  const filled = useAnimatedStyle(() => ({ transform: [{ translateX: (Math.max(0, Math.min(1, fill.get())) - 1) * width }] }));
+  return (
+    <Animated.View style={[styles.idleBar, { width }, bar]} pointerEvents="none">
+      <Animated.View style={[{ width, height: '100%', backgroundColor: 'rgba(255,255,255,0.85)' }, filled]} />
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   fill: { flex: 1 },
@@ -362,6 +393,7 @@ const styles = StyleSheet.create({
   extras: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 2 },
   // The lyrics stay inside the TV's safe area at the top (their first line rests there) and fade
   // out toward the bottom edge.
-  stage: { position: 'absolute', top: TV.edgeY, bottom: 12 },
+  stage: { position: 'absolute', top: TV.edgeY, bottom: STAGE_BOTTOM },
+  idleBar: { position: 'absolute', left: TV.edgeX, bottom: Math.round(TV.edgeY / 2), height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.18)' },
   nextUp: { position: 'absolute', top: TV.edgeY, bottom: TV.edgeY },
 });

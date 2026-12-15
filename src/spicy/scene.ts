@@ -101,6 +101,11 @@ const phaseAt = (ms: number, start: number, end: number): Phase =>
 const progressAt = (ms: number, start: number, end: number) =>
   end > start ? clamp01((ms - start) / (end - start)) : ms >= end ? 1 : 0;
 
+/** An even glide: eases in and out, no big first steps. */
+function easeInOutSine(t: number): number {
+  return -(Math.cos(Math.PI * t) - 1) / 2;
+}
+
 /** cubic-bezier(0.22, 1, 0.36, 1) — the web mod's scroll glide. */
 function easeOutQuint(t: number): number {
   const x1 = 0.22, y1 = 1, x2 = 0.36, y2 = 1;
@@ -242,6 +247,13 @@ export class SpicyScene {
    * moved picture never shows a gap.
    */
   glideSeq = 0;
+  /**
+   * How long a glide to the next line takes, and its curve. 'out' is the web mod's (most of the
+   * move in the first frames); 'inOut' spreads it evenly, which looks smoother on a chip that
+   * draws fewer frames (Rakki TV).
+   */
+  scrollMs = SCROLL_MS;
+  scrollEase: 'out' | 'inOut' = 'out';
   glideAnimated = false;
   cullMargin = 40;
   /**
@@ -767,8 +779,9 @@ export class SpicyScene {
 
   private advanceScroll(dt: number) {
     if (this.manual || this.scrollT >= 1) return;
-    this.scrollT = Math.min(1, this.scrollT + (dt * 1000) / SCROLL_MS);
-    this.scrollY = this.scrollFrom + (this.scrollTo - this.scrollFrom) * easeOutQuint(this.scrollT);
+    this.scrollT = Math.min(1, this.scrollT + (dt * 1000) / this.scrollMs);
+    const k = this.scrollEase === 'inOut' ? easeInOutSine(this.scrollT) : easeOutQuint(this.scrollT);
+    this.scrollY = this.scrollFrom + (this.scrollTo - this.scrollFrom) * k;
   }
 
   private lastStartedGroup(ms: number) {
