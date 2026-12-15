@@ -2,6 +2,10 @@
 
 ## 1.4.0, update (2026-12-15)
 
+- **Fixed whole silent songs while Rakki plays in the background** (behind the screensaver or
+  another app) with Crossfade on: the next song started at volume 0 and the fade up never ran,
+  because Android pauses Rakki's timers when it isn't in front. The fade now also steps with the
+  player's own updates, which keep coming in the background.
 - **No screensaver over the player.** The player keeps the screen on, and keeps it on after you
   come back from another app or input (Google TV's Backdrop came up 10 minutes after the last
   button press).
