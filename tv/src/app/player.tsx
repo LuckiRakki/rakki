@@ -21,6 +21,7 @@ import { createPlaybackClock } from '@/lyrics/clock';
 import { useLyrics } from '@/lyrics/fetch';
 import { pickLyrics } from '@/lyrics/LyricsStage';
 import { useLyricsOffset } from '@/lyrics/offset';
+import { useLyricsOutro } from '@/lyrics/outro';
 import { RegularLyricsView } from '@/lyrics/RegularLyricsView';
 import { sleepSheet, useSleepLabel, useSleepTimer } from '@/player/sleep';
 import { usePlayer } from '@/player/store';
@@ -33,6 +34,7 @@ import { openMenu, useOverlays } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { IconButton } from '~/tv/Buttons';
 import { FocusScope } from '~/tv/Focus';
+import { NextUpCard } from '~/tv/NextUp';
 import { TVFocusGuideView, useTVEventHandler } from '~/tv/platform';
 import { SeekBar } from '~/tv/SeekBar';
 import { useShell } from '~/tv/shell';
@@ -150,7 +152,17 @@ function NowPlaying({ track }: { track: BaseItem }) {
   // No lyrics (once that's known; while they load the column stays where it was): the column
   // moves to the middle and the lyrics' side empties.
   const known = radio || query.isFetched || query.isError;
-  const soloNow = radio || (known && !hasWords);
+  // A long ending after the lyrics (20 s+ left, 4 s after the last line): the lyrics fade and the
+  // column moves to the middle, the same look as a song without lyrics. Seeking back undoes it.
+  const outro = useLyricsOutro(hasWords ? lyrics : null, timed.nowMs, timed.durationMs);
+  const soloNow = radio || (known && !hasWords) || outro;
+  // Once faded, the lyrics stop drawing altogether.
+  const [faded, setFaded] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setFaded(outro), outro ? MOVE.duration + 100 : 0);
+    return () => clearTimeout(id);
+  }, [outro]);
+  const lyricsGone = outro && faded;
   const solo = useSharedValue(soloNow ? 1 : 0);
   useEffect(() => {
     if (!known) return;
@@ -216,7 +228,7 @@ function NowPlaying({ track }: { track: BaseItem }) {
         {mode === 'spicy' ? <SpicyBackdrop uri={backdrop} /> : <FadeColor color={t.tint(tint)} />}
 
         <Animated.View style={[styles.stage, { left: stageLeft, width: stageW }, stageStyle]} pointerEvents="none">
-          {hasWords && lyrics ? (
+          {hasWords && lyrics && !lyricsGone ? (
             // A new song's lyrics fade in (the old ones go at once, so two never draw together).
             <Animated.View key={`${track.Id}:${lyrics.kind}:${mode}`} entering={t.reduceMotion ? undefined : FadeIn.duration(420)} style={styles.fill}>
               {mode === 'spicy' ? (
@@ -241,6 +253,12 @@ function NowPlaying({ track }: { track: BaseItem }) {
             </Animated.View>
           ) : null}
         </Animated.View>
+
+        {radio ? null : (
+          <View style={[styles.nextUp, { left: stageLeft, right: TV.edgeX }]} pointerEvents="none">
+            <NextUpCard lyrics={hasWords ? lyrics : null} nowMs={timed.nowMs} durationMs={timed.durationMs} />
+          </View>
+        )}
 
         <Animated.View style={[styles.column, { left, width: colW }, columnStyle]}>
           <TVFocusGuideView autoFocus style={styles.fill}>
@@ -345,4 +363,5 @@ const styles = StyleSheet.create({
   // The lyrics stay inside the TV's safe area at the top (their first line rests there) and fade
   // out toward the bottom edge.
   stage: { position: 'absolute', top: TV.edgeY, bottom: 12 },
+  nextUp: { position: 'absolute', top: TV.edgeY, bottom: TV.edgeY },
 });

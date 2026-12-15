@@ -226,6 +226,10 @@ function tvEngine(): PlayerEngine {
   }
 
   function onStatus(s: AudioStatus) {
+    // The fade also steps here: Android stops JS timers while Rakki isn't in front (screensaver,
+    // another app), and the fade's interval then never ran, so the next song played through at
+    // volume 0, a whole silent song. Status updates keep coming from the player (4 a second).
+    if (fading) stepFade();
     const duration = s.duration > 0 && Number.isFinite(s.duration) ? s.duration : (tracks[index]?.duration ?? 0);
     last = { position: s.currentTime, duration, buffered: 0, playing: s.playing };
     if (s.error) {
