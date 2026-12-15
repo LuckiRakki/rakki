@@ -6,6 +6,12 @@ very minor things. 1.0.0 once the user is happy with it. "Native build" is the i
 an update needs (see FRAMEWORK.md, decision 6); everything here shipped over the air unless it
 says otherwise.
 
+## 2.6.1 (2026-12-15)
+- **Lyrics come back after the server restarts.** If the server didn't answer when a song's
+  lyrics were asked for (restarting, no connection), the song was taken as having no lyrics for
+  the next 30 minutes. Now it's asked again in a few seconds, then every 30 seconds while the
+  song is on screen. Desktop: the same, on its next build.
+
 ## 2.6.0 (2026-12-15)
 - **The visualizer takes over when a song's lyrics are done.** On the lyrics screen, once the
   last line has been sung and the credits have had about 4 seconds, if there are still 20

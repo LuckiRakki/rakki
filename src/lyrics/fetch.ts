@@ -1,12 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { JellyfinClient } from '@/api/jellyfin';
+import { JellyfinError, type JellyfinClient } from '@/api/jellyfin';
 import { useAuth } from '@/auth/store';
 import { downloadsSupported, lyricsFile } from '@/downloads/files';
 import { useDownloads } from '@/downloads/store';
 import type { JellyfinLyricsDto, Lyrics, LyricsBundle, TtmlDto } from '@/lyrics/types';
 
 const TICKS_PER_MS = 10_000;
+
+/**
+ * A 404 means the song has none. Anything else (the server restarting, no connection, a time-out)
+ * is thrown, so the song isn't remembered as having no lyrics: it's asked again.
+ */
+function noneOr(e: unknown): null {
+  if (e instanceof JellyfinError && e.status === 404) return null;
+  throw e;
+}
 
 function person(p?: { Username: string; Url: string; Avatar?: string } | null) {
   return p?.Username ? { username: p.Username, url: p.Url ?? '', avatar: p.Avatar || undefined } : undefined;
@@ -17,8 +26,8 @@ export async function fetchTtml(client: JellyfinClient, itemId: string): Promise
   let dto: TtmlDto | undefined;
   try {
     dto = await client.getSpicyLyrics(itemId);
-  } catch {
-    return null; // 404 = no TTML for this song; plugin missing = 404 too
+  } catch (e) {
+    return noneOr(e); // 404 = no TTML for this song; plugin missing = 404 too
   }
   if (!dto?.Lines?.length) return null;
   const hasWordCues = dto.Lines.some((l) => (l.Words?.length ?? 0) > 0);
@@ -57,8 +66,8 @@ export async function fetchLrc(client: JellyfinClient, itemId: string): Promise<
   let dto: JellyfinLyricsDto | undefined;
   try {
     dto = await client.getLyrics(itemId);
-  } catch {
-    return null;
+  } catch (e) {
+    return noneOr(e);
   }
   const raw = dto?.Lyrics;
   if (!raw?.length) return null;
@@ -95,6 +104,11 @@ export function useLyrics(itemId: string | undefined) {
     queryKey: ['lyrics', client?.session.userId, itemId],
     enabled: !!client && !!itemId,
     staleTime: 30 * 60_000,
+    // The server didn't answer (restarting, offline): try again soon, then every 30 s while the
+    // song is on screen, instead of showing it without lyrics until the app restarts.
+    retry: 3,
+    retryDelay: (n) => Math.min(2000 * 2 ** n, 15_000),
+    refetchInterval: (q) => (q.state.status === 'error' ? 30_000 : false),
     queryFn: async (): Promise<LyricsBundle> => {
       // Downloaded songs use the lyrics saved with them (works offline, no request).
       const saved = await savedLyrics(itemId!);
