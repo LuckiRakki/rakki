@@ -38,10 +38,12 @@ import { ToastHost } from '~/tv/Toast';
 import { TV } from '~/tv/ui';
 import { FrameMeter } from '~/tv/FrameMeter';
 import { startCrashWatch } from '~/tv/crash';
+import { startPageCache } from '~/tv/homeCache';
 import { CrashReportHost } from '~/tv/CrashReport';
 
 // Crash reports: a crash from here on is written down, and last run's is shown (tv/crash.ts).
 startCrashWatch();
+startPageCache();
 // Rakki TV Dev: no warning banner over the TV (the warnings are in Metro's log on the PC).
 if (__DEV__) LogBox.ignoreAllLogs();
 SplashScreen.preventAutoHideAsync();
