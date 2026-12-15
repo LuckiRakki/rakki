@@ -16,8 +16,19 @@ name: Google TV (update + .apk)
 # TV_KEY_PASSWORD secrets, the .apk is signed with that key; otherwise with the Android template's
 # debug key (the same file every build, so a new .apk still installs over the last one; switching
 # to your own key later means uninstalling once).
+# Changes come in as pull requests into the TV branch: a pull request only runs the check, and the
+# update (and .apk) go out when it is merged.
 on:
+  pull_request:
+    branches: [claude/project-thread-0jvu7j]
+    paths:
+      - 'tv/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'modules/**'
+      - '.github/workflows/tv.yml'
   push:
+    branches: [claude/project-thread-0jvu7j]
     paths:
       - 'tv/**'
       - 'src/**'
@@ -56,7 +67,7 @@ jobs:
       - name: New .apk needed?
         id: native
         env:
-          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha || '' }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           OUT=$(node scripts/native-check.js "$BEFORE")
@@ -69,6 +80,7 @@ jobs:
 
   update:
     needs: check
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -101,7 +113,7 @@ jobs:
 
   apk:
     needs: check
-    if: needs.check.outputs.build == 'true'
+    if: github.event_name != 'pull_request' && needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:

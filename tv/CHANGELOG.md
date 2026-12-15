@@ -1,5 +1,12 @@
 # Rakki for Google TV
 
+## 1.3.9, update (2026-12-15)
+
+- Cleaner focus: the thick white square around the selected item is now a thin soft outline with
+  a shadow.
+- The tabs along the top no longer switch pages as you move across them. Press Select to go.
+- Panels (like the crash report) now take focus as soon as they open, so OK is right there.
+
 ## 1.3.8, update (2026-12-12)
 
 - Much smoother outside the player while a song plays: the progress lines (the mini player's and
