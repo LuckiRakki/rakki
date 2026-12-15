@@ -15,7 +15,7 @@ import { TT } from '~/tv/ui';
 
 const DOWN = 0;
 
-export function SeekBar({ width }: { width: number }) {
+export function SeekBar({ width, onFocus }: { width: number; onFocus?: () => void }) {
   const t = useTheme();
   const [focused, setFocused] = useState(false);
   const on = useRef(false);
@@ -39,6 +39,7 @@ export function SeekBar({ width }: { width: number }) {
         memo="seek"
         accessibilityLabel="Song Position"
         onFocus={() => {
+          onFocus?.();
           on.current = true;
           setFocused(true);
         }}

@@ -8,7 +8,7 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import type { BaseItem } from '@/api/jellyfin';
@@ -34,7 +34,7 @@ import { openMenu, useOverlays } from '@/ui/overlays';
 import { useTheme } from '@/ui/theme';
 import { IconButton } from '~/tv/Buttons';
 import { FocusScope } from '~/tv/Focus';
-import { NextUpCorner, NextUpUnderLyrics, useNextUp } from '~/tv/NextUp';
+import { NextUpHeadsUp, NextUpInLyrics, useNextUp, type EndAlign } from '~/tv/NextUp';
 import { usePerformance } from '~/tv/performance';
 import { useProgressFill } from '@/player/useProgress';
 import { TVFocusGuideView, useTVEventHandler } from '~/tv/platform';
@@ -55,6 +55,8 @@ const SETTLE = { duration: 300, easing: Easing.out(Easing.cubic) };
 const GUTTER = 36;
 const ART_GAP = 18;
 const CTRL_GAP = 20;
+/** Progress When Idle → Under Cover: the extra room under the cover for the line. */
+const BAR_ROOM = 14;
 /** The smallest the cover gets to make room for the controls. */
 const ART_MIN = 120;
 /** Where the sung line sits, down the lyrics. */
@@ -169,10 +171,14 @@ function NowPlaying({ track }: { track: BaseItem }) {
     return () => clearTimeout(id);
   }, [outro]);
   const lyricsGone = outro && faded;
-  // Next Up: under the Spicy lyrics while they're on screen, else in the corner.
-  const next = useNextUp(hasWords ? lyrics : null, timed.nowMs, timed.durationMs);
+  // Next Up: part of the Spicy lyrics once they're done, until they go; else a short heads-up
+  // in the top right near the end.
+  const { next, lyricsDone, endingSoon } = useNextUp(hasWords ? lyrics : null, timed.nowMs, timed.durationMs);
   const lyricsEnd = useSharedValue(-1);
-  const underLyrics = hasWords && mode === 'spicy' && !outro;
+  const [endAt, setEndAt] = useState<{ align: EndAlign; pad: number }>({ align: 'left', pad: 24 });
+  const withLyrics = hasWords && mode === 'spicy' && !lyricsGone;
+  const inLyrics = withLyrics && (lyricsDone || endingSoon);
+  const headsUp = !withLyrics && endingSoon;
   const solo = useSharedValue(soloNow ? 1 : 0);
   useEffect(() => {
     if (!known) return;
@@ -194,13 +200,17 @@ function NowPlaying({ track }: { track: BaseItem }) {
   const metaSeen = useSharedValue(false);
   const ctrlSeen = useSharedValue(false);
 
+  const idleProgress = usePerformance((s) => (radio ? 'off' : s.idleProgress));
+  const coverBar = idleProgress === 'cover';
+  // Progress Under Cover: while idle, room for the line between the cover and the song.
+  const room = coverBar ? BAR_ROOM : 0;
   const columnStyle = useAnimatedStyle(() => ({ transform: [{ translateX: solo.get() * toMiddle }] }));
   const artStyle = useAnimatedStyle(() => {
     const s = shown.get();
     const m = metaH.get();
     const artS = Math.max(ART_MIN, Math.min(artBig, areaH - ART_GAP - m - CTRL_GAP - ctrlH.get()));
     const topS = areaTop + (areaH - (artS + ART_GAP + m + CTRL_GAP + ctrlH.get())) / 2;
-    const topH = areaTop + (areaH - (artBig + ART_GAP + m)) / 2;
+    const topH = areaTop + (areaH - (artBig + ART_GAP + room + m)) / 2;
     const centre = topH + artBig / 2 + s * (topS + artS / 2 - (topH + artBig / 2));
     return { transform: [{ translateY: centre - artBig / 2 }, { scale: 1 + s * (artS / artBig - 1) }] };
   });
@@ -209,9 +219,9 @@ function NowPlaying({ track }: { track: BaseItem }) {
     const m = metaH.get();
     const artS = Math.max(ART_MIN, Math.min(artBig, areaH - ART_GAP - m - CTRL_GAP - ctrlH.get()));
     const topS = areaTop + (areaH - (artS + ART_GAP + m + CTRL_GAP + ctrlH.get())) / 2;
-    const topH = areaTop + (areaH - (artBig + ART_GAP + m)) / 2;
+    const topH = areaTop + (areaH - (artBig + ART_GAP + room + m)) / 2;
     const atS = topS + artS + ART_GAP;
-    const atH = topH + artBig + ART_GAP;
+    const atH = topH + artBig + ART_GAP + room;
     return { transform: [{ translateY: atH + s * (atS - atH) }] };
   });
   const controlsStyle = useAnimatedStyle(() => {
@@ -228,7 +238,6 @@ function NowPlaying({ track }: { track: BaseItem }) {
   const stageLeft = left + colW + GUTTER;
   const stageW = width - stageLeft - TV.edgeX;
   const stageH = height - TV.edgeY - STAGE_BOTTOM;
-  const idleProgress = usePerformance((s) => s.idleProgress);
   const stageStyle = useAnimatedStyle(() => ({ opacity: 1 - solo.get() }));
   const backdrop = radio ? (track.Radio?.coverUrl ?? track.Radio?.imageUri) : client?.imageUrl(track, 300);
   const tint = artColor(client?.blurhash(track));
@@ -250,7 +259,10 @@ function NowPlaying({ track }: { track: BaseItem }) {
                   durationMs={timed.durationMs}
                   onSeek={(ms) => p().seek(ms / 1000)}
                   layout={{ anchor: ANCHOR, fadeTop: 40, fadeBottom: 60 }}
-                  onContentEnd={(y) => lyricsEnd.set(y)}
+                  onContentEnd={(y, align, pad) => {
+                    lyricsEnd.set(y);
+                    setEndAt((e) => (e.align === align && e.pad === pad ? e : { align, pad }));
+                  }}
                 />
               ) : (
                 <RegularLyricsView
@@ -265,21 +277,20 @@ function NowPlaying({ track }: { track: BaseItem }) {
               )}
             </Animated.View>
           ) : null}
-          {next && underLyrics && !lyricsGone ? <NextUpUnderLyrics next={next} endY={lyricsEnd} height={stageH} /> : null}
+          {next && inLyrics ? <NextUpInLyrics next={next} endY={lyricsEnd} align={endAt.align} pad={endAt.pad} width={stageW} height={stageH} /> : null}
         </Animated.View>
 
-        {next ? (
-          <View style={[styles.nextUp, { left: stageLeft, right: TV.edgeX }]} pointerEvents="none">
-            <NextUpCorner next={next} endY={underLyrics ? lyricsEnd : undefined} height={stageH} />
-          </View>
-        ) : null}
+        <View style={styles.headsUp} pointerEvents="none">
+          {next && headsUp ? <NextUpHeadsUp key={`${track.Id}:${next.key}`} next={next} /> : null}
+        </View>
 
-        {idleProgress && !radio ? <IdleProgress shown={shown} width={width - TV.edgeX * 2} /> : null}
+        {idleProgress === 'bottom' ? <IdleProgress shown={shown} width={width - TV.edgeX * 2} style={styles.idleBar} /> : null}
 
         <Animated.View style={[styles.column, { left, width: colW }, columnStyle]}>
           <TVFocusGuideView autoFocus style={styles.fill}>
             <Animated.View style={[styles.abs, { top: 0, left: (colW - artBig) / 2 }, artStyle]}>
               <Artwork item={track} size={artBig} style={styles.art} />
+              {coverBar ? <IdleProgress shown={shown} width={artBig} style={[styles.coverBar, { top: artBig + Math.round((ART_GAP + BAR_ROOM) / 2) - 2 }]} /> : null}
             </Animated.View>
 
             <Animated.View style={[styles.abs, styles.meta, { top: 0, width: colW }, metaStyle]} onLayout={measure(metaH, metaSeen)}>
@@ -365,15 +376,16 @@ function NowPlaying({ track }: { track: BaseItem }) {
 }
 
 /**
- * Look → Progress When Idle: a thin line along the bottom while the controls are hidden (it fades
- * in as they go). Slid, not resized (an animated width lays out the whole screen every frame).
+ * Look → Progress When Idle: a thin line, along the bottom or under the cover, while the
+ * controls are hidden (it fades in as they go). Slid, not resized (an animated width lays out
+ * the whole screen every frame).
  */
-function IdleProgress({ shown, width }: { shown: SharedValue<number>; width: number }) {
+function IdleProgress({ shown, width, style }: { shown: SharedValue<number>; width: number; style: StyleProp<ViewStyle> }) {
   const fill = useProgressFill();
   const bar = useAnimatedStyle(() => ({ opacity: 1 - shown.get() }));
   const filled = useAnimatedStyle(() => ({ transform: [{ translateX: (Math.max(0, Math.min(1, fill.get())) - 1) * width }] }));
   return (
-    <Animated.View style={[styles.idleBar, { width }, bar]} pointerEvents="none">
+    <Animated.View style={[styles.bar, style, { width }, bar]} pointerEvents="none">
       <Animated.View style={[{ width, height: '100%', backgroundColor: 'rgba(255,255,255,0.85)' }, filled]} />
     </Animated.View>
   );
@@ -394,6 +406,8 @@ const styles = StyleSheet.create({
   // The lyrics stay inside the TV's safe area at the top (their first line rests there) and fade
   // out toward the bottom edge.
   stage: { position: 'absolute', top: TV.edgeY, bottom: STAGE_BOTTOM },
-  idleBar: { position: 'absolute', left: TV.edgeX, bottom: Math.round(TV.edgeY / 2), height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.18)' },
-  nextUp: { position: 'absolute', top: TV.edgeY, bottom: TV.edgeY },
+  bar: { position: 'absolute', height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.18)' },
+  idleBar: { left: TV.edgeX, bottom: Math.round(TV.edgeY / 2) },
+  coverBar: { left: 0 },
+  headsUp: { position: 'absolute', top: TV.edgeY, right: TV.edgeX },
 });

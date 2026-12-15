@@ -1,5 +1,25 @@
 # Rakki for Google TV
 
+## 1.6.0, update (2026-12-15)
+
+- **Seeking really works now.** The server was converting every song the TV played (even
+  320 kbps MP3s) into one long stream the TV's player can't move through, and 1.5.0's fallback
+  never kicked in. At Original quality, songs in a format the TV plays (MP3, FLAC, M4A, AAC, Ogg,
+  Opus, WAV) now come as the file itself: seekable anywhere, full quality, nothing converted.
+  The rest still convert, and a seek there asks the server for the song from that point (with
+  a new session, so it doesn't hand back the old conversion from the start). Lossless files
+  aren't loaded ahead whole into memory (30 to 40 MB each).
+- **Next Up is part of the lyrics,** like the desktop's: no box, just the cover, "Next Up", the
+  title and the artist, lined up with the last line under the credits. It floats up once the
+  lyrics are done and stays until they go.
+- **Without lyrics, Next Up is a slim heads-up** in the top right for a few seconds near the end
+  of the song, then it goes.
+- **Look → Progress When Idle: Off, Bottom or Under Cover.** Under Cover keeps a thin line right
+  under the album cover when the controls hide.
+- **The side bar stays open while you move around in it.** Right no longer closes it (focus had
+  already moved on the press, so every Right looked like a press with nowhere to go). It closes on
+  Back, Up out of it, or Right from its right-hand edge (Open Player or the cover).
+
 ## 1.5.0, update (2026-12-15)
 
 - **Seeking works on every song.** Songs the server converts arrive as one stream with no

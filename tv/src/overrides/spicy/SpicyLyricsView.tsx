@@ -83,8 +83,11 @@ export function SpicyLyricsView({
   /** Tapping a line seeks on the phone; a TV has nothing to tap. */
   onSeek?: (ms: number) => void;
   layout?: SpicyLayout;
-  /** Where the lyrics (with their credits) end on screen, as they scroll: the Next Up card sits there. */
-  onContentEnd?: (y: number) => void;
+  /**
+   * Where the lyrics (with their credits) end on screen, as they scroll, how the last line is
+   * aligned and the side margin: Next Up sits there, as if it were part of the lyrics.
+   */
+  onContentEnd?: (y: number, align: 'left' | 'right' | 'center', pad: number) => void;
 }) {
   const endRef = useRef(onContentEnd);
   useEffect(() => {
@@ -156,7 +159,7 @@ export function SpicyLyricsView({
       const end = Math.round(scene.contentHeight + y);
       if (end !== lastEnd) {
         lastEnd = end;
-        endRef.current?.(end);
+        endRef.current?.(end, scene.endAlign, scene.sidePad);
       }
       if (ms !== lastMs || !scene.settled) movedAt = now;
       lastMs = ms;

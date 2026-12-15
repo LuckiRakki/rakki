@@ -1028,6 +1028,15 @@ export class SpicyScene {
     return null;
   }
 
+  /** How the last row sits (Rakki TV's Next Up under the lyrics lines up with it), and the side margin. */
+  get endAlign(): 'left' | 'right' | 'center' {
+    if (this.settings.align === 'center') return 'center';
+    return this.rows[this.rows.length - 1]?.right ? 'right' : 'left';
+  }
+  get sidePad(): number {
+    return this.pad;
+  }
+
   /** The profile pictures the credits want (the view loads them and hands them back). */
   avatarUrls(): string[] {
     return [...new Set(this.rows.map((r) => r.avatar).filter((u): u is string => !!u))];
